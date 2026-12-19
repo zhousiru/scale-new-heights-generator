@@ -274,6 +274,86 @@ describe('createStickerLayout', () => {
 
     expect(Math.abs(longCenter - shortCenter)).toBeLessThan(1)
   })
+
+  it('preserves single-line layout and vertical jitter for short text with autoWrap + autoFlat', () => {
+    const layout = createStickerLayout('高峰不常有', {
+      fontSize: 220,
+      letterSpacing: -8,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      autoWrap: true,
+      autoFlat: true,
+      measureGlyph,
+    })
+
+    expect(layout.lines).toEqual(['高峰不常有'])
+    expect(layout.placements.map((p) => p.baselineY)).toEqual([-16, 16, -16, 16, -16])
+  })
+
+  it('auto-wraps long text into near-square lines and disables vertical jitter', () => {
+    const text = '今天天气真不错我们一起去吃火锅吧'
+    const layout = createStickerLayout(text, {
+      fontSize: 220,
+      letterSpacing: -8,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      autoWrap: true,
+      autoFlat: true,
+      measureGlyph,
+    })
+
+    expect(layout.lines).toEqual(['今天天气', '真不错我', '们一起去', '吃火锅吧'])
+    const width = layout.bounds.maxX - layout.bounds.minX
+    const height = layout.bounds.maxY - layout.bounds.minY
+    const aspect = width / height
+    expect(aspect).toBeGreaterThan(0.75)
+    expect(aspect).toBeLessThan(1.35)
+
+    // 每行内字符基线对齐（无上下 ±16 抖动），行距严格等于 fontSize * lineHeight。
+    const distinctBaselines = Array.from(new Set(layout.placements.map((p) => p.baselineY)))
+    expect(distinctBaselines).toEqual([0, 220, 440, 660])
+  })
+
+  it('auto-disables vertical jitter for manual multi-line text when autoFlat is enabled', () => {
+    const flat = createStickerLayout('怎么衡量\n变蠢7.4%', {
+      fontSize: 200,
+      letterSpacing: 0,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      autoWrap: true,
+      autoFlat: true,
+      measureGlyph,
+    })
+    expect(Array.from(new Set(flat.placements.map((p) => p.baselineY)))).toEqual([0, 200])
+
+    // 显式关闭 autoFlat 后，多行文本恢复错位攀登。
+    const peaked = createStickerLayout('怎么衡量\n变蠢7.4%', {
+      fontSize: 200,
+      letterSpacing: 0,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      autoWrap: true,
+      autoFlat: false,
+      measureGlyph,
+    })
+    expect(peaked.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
+  })
+
+  it('keeps long text on a single line with vertical jitter when autoWrap is disabled', () => {
+    const text = '今天天气真不错我们一起去吃火锅吧'
+    const layout = createStickerLayout(text, {
+      fontSize: 220,
+      letterSpacing: -8,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      autoWrap: false,
+      autoFlat: true,
+      measureGlyph,
+    })
+
+    expect(layout.lines).toEqual([text])
+    expect(layout.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
+  })
 })
 
 describe('isEmojiGrapheme', () => {

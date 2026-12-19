@@ -44,6 +44,8 @@ describe('searchParams', () => {
       flash: true,
       flashStops: 1,
       peak: false,
+      autoWrap: false,
+      autoFlat: false,
       iconTilt: false,
       envelope: {
         ...DEFAULT_STICKER_CONTROLS.envelope,
@@ -59,6 +61,19 @@ describe('searchParams', () => {
 
   it('falls back to defaults for missing keys', () => {
     expect(searchToControls({})).toEqual(DEFAULT_STICKER_CONTROLS)
+  })
+
+  it('serializes and restores autoWrap (aw) and autoFlat (af) overrides', () => {
+    expect(controlsToSearch({ ...DEFAULT_STICKER_CONTROLS, autoWrap: false })).toEqual({ aw: '0' })
+    expect(controlsToSearch({ ...DEFAULT_STICKER_CONTROLS, autoFlat: false })).toEqual({ af: '0' })
+    expect(searchToControls({ aw: '0', af: '0' })).toMatchObject({
+      autoWrap: false,
+      autoFlat: false,
+    })
+    expect(searchToControls({ aw: '1', af: '1' })).toMatchObject({
+      autoWrap: true,
+      autoFlat: true,
+    })
   })
 
   it('按风味选择默认区域，分享链接可覆盖合并渐变', () => {

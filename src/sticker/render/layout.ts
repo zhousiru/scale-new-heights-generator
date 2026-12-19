@@ -1,6 +1,7 @@
 import { splitGraphemes } from '../../shared/render/input'
 import type { StickerFlavor } from '../config/defaults'
-import { isCjkGrapheme, isWesternWordGrapheme, isWordSymbolGrapheme } from './characters'
+import { classifyGrapheme, type GraphemeKind } from './characters'
+import { wrapStickerText } from './wrap'
 import {
   IDENTITY_GLYPH_TRANSFORM,
   type Bounds,
@@ -10,11 +11,11 @@ import {
   type StickerLayout,
 } from './types'
 
+export { classifyGrapheme, type GraphemeKind }
+
 export function getAlternatingOffset(index: number, amplitude: number): number {
   return index % 2 === 0 ? -amplitude : amplitude
 }
-
-export type GraphemeKind = 'space' | 'cjk' | 'word' | 'other'
 
 /** 图形类 Emoji 匹配；命中后保持直立，避免斜切描边产生尖峰 */
 const EMOJI_PATTERN = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|[\u200d\u{FE0F}\u{20E3}]/u // eslint-disable-line no-misleading-character-class
@@ -22,17 +23,6 @@ const EMOJI_PATTERN = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|[\u200d\u
 // 对于永远不应被斜切的字素（彩色 Emoji 字形）返回 true。
 export function isEmojiGrapheme(grapheme: string): boolean {
   return EMOJI_PATTERN.test(grapheme)
-}
-
-// 对字素分类，决定它如何归入一个“攀登”单元。CJK 字符逐字攀登（行为不变），
-// 而连续的西文/数字/词内符号合并为一个词单元，使词内每个字符共享同一高度。
-export function classifyGrapheme(grapheme: string): GraphemeKind {
-  if (/^\s+$/u.test(grapheme)) return 'space'
-  if (isCjkGrapheme(grapheme)) return 'cjk'
-  if (isWesternWordGrapheme(grapheme) || isWordSymbolGrapheme(grapheme)) {
-    return 'word'
-  }
-  return 'other'
 }
 
 export function measureSkewedGlyphBounds(measurement: GlyphMeasurement, skewDeg: number): Bounds {
@@ -69,15 +59,36 @@ export function createStickerLayout(
     lineHeight?: number
     flavor?: StickerFlavor
     glyphTransform?: GlyphTransform
+    /** 开启后将过长文本自动折行为近似正方形多行 */
+    autoWrap?: boolean
+    /** 开启后多行排版自动关闭字符上下浮动 */
+    autoFlat?: boolean
     measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement
   },
 ): StickerLayout {
   const glyphTransform = options.glyphTransform ?? IDENTITY_GLYPH_TRANSFORM
   // 垂直斜切参与字形边界测量，让居中/裁剪把倾斜后的外扩纳入考量。
   const verticalSkewDeg = glyphTransform.skewDeg[1]
-  const lines = text.split('\n')
-  const lineSpacing = options.fontSize * (options.lineHeight ?? 1.1)
-  const laidLines = lines.map((line) => layoutLine(line, { ...options, verticalSkewDeg }))
+  const lineHeight = options.lineHeight ?? 1.1
+  const lines = options.autoWrap
+    ? wrapStickerText(text, {
+        fontSize: options.fontSize,
+        letterSpacing: options.letterSpacing,
+        lineHeight,
+        measureGlyph: options.measureGlyph,
+      })
+    : text.split(/\r\n|\r|\n/)
+  const nonEmptyLineCount = lines.filter((line) => line.length > 0).length
+  const effectiveAlternatingOffset =
+    options.autoFlat && nonEmptyLineCount > 1 ? 0 : options.alternatingOffset
+  const lineSpacing = options.fontSize * lineHeight
+  const laidLines = lines.map((line) =>
+    layoutLine(line, {
+      ...options,
+      alternatingOffset: effectiveAlternatingOffset,
+      verticalSkewDeg,
+    }),
+  )
 
   const lineWidths = laidLines.map((line) =>
     line.bounds ? line.bounds.maxX - line.bounds.minX : 0,
@@ -116,6 +127,7 @@ export function createStickerLayout(
   })
 
   return {
+    lines,
     placements,
     bounds: bounds ?? emptyBounds(),
     letterSpacing: options.letterSpacing,

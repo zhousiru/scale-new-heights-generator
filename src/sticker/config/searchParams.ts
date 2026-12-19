@@ -38,6 +38,8 @@ export function controlsToSearch(controls: StickerControls): StickerSearch {
   put('lh', controls.lineHeight, defaults.lineHeight)
   put('ao', controls.alternatingOffset, defaults.alternatingOffset)
   put('pk', controls.peak, defaults.peak)
+  put('aw', controls.autoWrap, defaults.autoWrap)
+  put('af', controls.autoFlat, defaults.autoFlat)
   put('tl', controls.tilt, defaults.tilt)
   put('it', controls.iconTilt, defaults.iconTilt)
   put('mg', controls.mergeGradient, STICKER_DEFAULT_MERGE_GRADIENT[controls.flavor])
@@ -76,6 +78,8 @@ export function searchToControls(search: StickerSearch): StickerControls {
     lineHeight: number('lh'),
     alternatingOffset: number('ao'),
     peak: boolean('pk'),
+    autoWrap: boolean('aw'),
+    autoFlat: boolean('af'),
     tilt: boolean('tl'),
     iconTilt: boolean('it'),
     mergeGradient: boolean('mg'),

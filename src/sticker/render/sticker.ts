@@ -76,6 +76,8 @@ export async function renderSticker(
     flavor: renderControls.flavor,
     glyphTransform,
     alternatingOffset: renderControls.peak ? renderControls.alternatingOffset : 0,
+    autoWrap: renderControls.autoWrap,
+    autoFlat: renderControls.autoFlat,
     measureGlyph: (grapheme, fontSize) => {
       let measurement = measurements.get(grapheme)
       if (!measurement) {

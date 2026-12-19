@@ -149,6 +149,22 @@ it('renders 300 characters on multiple lines without allocating giant canvases',
   expect(Math.max(...sizes.map(([width, height]) => width * height))).toBeLessThan(12_000_000)
 })
 
+it('auto-wraps long single-line text into a near-square PNG unless autoWrap is disabled', async () => {
+  const longText = '今天天气真不错我们一起去吃火锅吧'
+  const wrapped = pngSize(await renderStickerToBuffer(longText, { loadIcon: false }))
+  const unwrapped = pngSize(
+    await renderStickerToBuffer({ text: longText, autoWrap: false }, { loadIcon: false }),
+  )
+
+  const wrappedAspect = wrapped.width / wrapped.height
+  const unwrappedAspect = unwrapped.width / unwrapped.height
+
+  expect(wrappedAspect).toBeGreaterThan(0.7)
+  expect(wrappedAspect).toBeLessThan(1.5)
+  expect(unwrappedAspect).toBeGreaterThan(5)
+  expect(wrapped.height).toBeGreaterThan(unwrapped.height * 2)
+})
+
 let icon: RenderIcon
 
 function render(text: string, flavor: StickerFlavor, mergeGradient: boolean, withIcon = true, angle = 90) {

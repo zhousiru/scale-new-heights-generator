@@ -29,6 +29,8 @@ export function StickerAdvancedControls({
     controls.iconTilt !== defaults.iconTilt ||
     controls.tilt !== defaults.tilt ||
     controls.peak !== defaults.peak ||
+    controls.autoWrap !== defaults.autoWrap ||
+    controls.autoFlat !== defaults.autoFlat ||
     controls.flash !== defaults.flash ||
     controls.flashStops !== defaults.flashStops ||
     controls.antialiasScale !== defaults.antialiasScale ||
@@ -45,13 +47,17 @@ export function StickerAdvancedControls({
             controls.iconTilt !== DEFAULT_STICKER_CONTROLS.iconTilt ||
             controls.tilt !== DEFAULT_STICKER_CONTROLS.tilt ||
             controls.peak !== DEFAULT_STICKER_CONTROLS.peak ||
-            controls.mergeGradient !== defaultMergeGradient
+            controls.mergeGradient !== defaultMergeGradient ||
+            controls.autoWrap !== DEFAULT_STICKER_CONTROLS.autoWrap ||
+            controls.autoFlat !== DEFAULT_STICKER_CONTROLS.autoFlat
           }
           onReset={() => {
             updateControl('iconTilt', DEFAULT_STICKER_CONTROLS.iconTilt)
             updateControl('tilt', DEFAULT_STICKER_CONTROLS.tilt)
             updateControl('peak', DEFAULT_STICKER_CONTROLS.peak)
             updateControl('mergeGradient', defaultMergeGradient)
+            updateControl('autoWrap', DEFAULT_STICKER_CONTROLS.autoWrap)
+            updateControl('autoFlat', DEFAULT_STICKER_CONTROLS.autoFlat)
           }}
         >
           变换
@@ -103,6 +109,28 @@ export function StickerAdvancedControls({
             onClick={() => updateControl('mergeGradient', !controls.mergeGradient)}
           >
             合并渐变
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            active={controls.autoWrap}
+            type="button"
+            aria-pressed={controls.autoWrap}
+            title="智能换行（文本过长时自动折行为近似正方形）"
+            onClick={() => updateControl('autoWrap', !controls.autoWrap)}
+          >
+            {controls.autoWrap ? '智能换行' : '手动换行'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            active={controls.autoFlat}
+            type="button"
+            aria-pressed={controls.autoFlat}
+            title="多行平铺（换行后自动关闭文字上下浮动；关闭时多行仍保留错位攀登）"
+            onClick={() => updateControl('autoFlat', !controls.autoFlat)}
+          >
+            {controls.autoFlat ? '多行平铺' : '多行错位'}
           </Button>
         </div>
       </div>
