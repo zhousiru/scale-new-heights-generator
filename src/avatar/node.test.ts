@@ -168,4 +168,41 @@ describe('node avatar renderer', () => {
       expect(pngSize(buf)).toEqual({ width: 256, height: 256 })
     }
   })
+
+  it('keeps CJK Oncall text horizontally centered inside the inner ellipse without shifting into the ring', async () => {
+    const size = 256
+    const { pixelAt } = await renderPixels({
+      text: '紧急',
+      mode: 'oncall',
+      style: 'oncallRed',
+      size,
+    })
+
+    // Scan strictly inside the inner ellipse (margin 0.02 inside ring walls) for white text ink
+    let minX = size
+    let maxX = -1
+    const cx = size * 0.5
+    const cy = size * 0.5
+    const safeRx = size * (0.312 - 0.02)
+    const safeRy = size * (0.325 - 0.02)
+    for (let y = Math.floor(cy - safeRy); y <= Math.ceil(cy + safeRy); y += 1) {
+      for (let x = Math.floor(cx - safeRx); x <= Math.ceil(cx + safeRx); x += 1) {
+        const nx = (x - cx) / safeRx
+        const ny = (y - cy) / safeRy
+        if (nx * nx + ny * ny > 1) continue
+        const p = pixelAt(x, y)
+        if (p.r > 240 && p.g > 240 && p.b > 240) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+        }
+      }
+    }
+
+    expect(maxX).toBeGreaterThan(minX)
+    const inkCenterX = (minX + maxX) / 2
+    // Centered within ±4% of canvas width and well clear of both inner ring walls (0.188..0.812)
+    expect(Math.abs(inkCenterX - cx)).toBeLessThan(size * 0.04)
+    expect(minX).toBeGreaterThan(size * 0.22)
+    expect(maxX).toBeLessThan(size * 0.78)
+  })
 })

@@ -73,6 +73,7 @@ export function AvatarControlsPanel({
   const lastOncallStyleRef = useRef<AvatarStyle>(
     AVATAR_STYLES[controls.style].series === 'oncall' ? controls.style : 'oncallRed',
   )
+  const lastCustomEndColorRef = useRef<string | null>(controls.customColors[1] ?? null)
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current
@@ -159,6 +160,21 @@ export function AvatarControlsPanel({
       }
     }
 
+    if (controls.customColors.length > 0) {
+      const targetStyle = patch.style ?? controls.style
+      const fallbackEnd = lastCustomEndColorRef.current ?? AVATAR_STYLES[targetStyle].stops[1].srgb
+      const wantsSingleCustom =
+        nextMode === 'outline' ||
+        ((nextMode === 'fill' || nextMode === 'tenant') && controls.solidFill)
+
+      if (wantsSingleCustom && controls.customColors.length > 1) {
+        lastCustomEndColorRef.current = controls.customColors[1]
+        patch.customColors = [controls.customColors[0]]
+      } else if (!wantsSingleCustom && controls.customColors.length === 1) {
+        patch.customColors = [controls.customColors[0], fallbackEnd]
+      }
+    }
+
     patchControls(patch)
   }
 
@@ -235,14 +251,16 @@ export function AvatarControlsPanel({
     }
 
     const baseStart = controls.customColors[0] ?? activePreset.stops[0].srgb
-    const baseEnd = controls.customColors[1] ?? activePreset.stops[1].srgb
+    const baseEnd = controls.customColors[1] ?? lastCustomEndColorRef.current ?? activePreset.stops[1].srgb
     const next: [string, string] = index === 0 ? [hex, baseEnd] : [baseStart, hex]
+    lastCustomEndColorRef.current = next[1]
     patchControls({ customColors: next })
   }
 
   const handleSwapCustomColors = () => {
     const start = controls.customColors[0] ?? activePreset.stops[0].srgb
-    const end = controls.customColors[1] ?? activePreset.stops[1].srgb
+    const end = controls.customColors[1] ?? lastCustomEndColorRef.current ?? activePreset.stops[1].srgb
+    lastCustomEndColorRef.current = start
     patchControls({ customColors: [end, start] })
   }
 
@@ -250,9 +268,13 @@ export function AvatarControlsPanel({
     const patch: Partial<AvatarControls> = { solidFill: solid }
     if (controls.customColors.length > 0) {
       if (solid) {
+        if (controls.customColors.length > 1) {
+          lastCustomEndColorRef.current = controls.customColors[1]
+        }
         patch.customColors = [controls.customColors[0]]
       } else if (controls.customColors.length === 1) {
-        patch.customColors = [controls.customColors[0], activePreset.stops[1].srgb]
+        const fallbackEnd = lastCustomEndColorRef.current ?? activePreset.stops[1].srgb
+        patch.customColors = [controls.customColors[0], fallbackEnd]
       }
     }
     patchControls(patch)
@@ -385,6 +407,7 @@ export function AvatarControlsPanel({
       <AvatarAdvancedControls
         controls={controls}
         updateControl={updateControl}
+        onSolidFillChange={handleSolidFillChange}
       />
     </section>
   )

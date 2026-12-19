@@ -262,12 +262,11 @@ function drawOncallText(
 
     context.font = fontSpec(fontSize, controls.fontWeight)
     const finalMetrics = context.measureText(trimmed)
-    const xOffset =
-      finalMetrics.actualBoundingBoxLeft > 0 || finalMetrics.actualBoundingBoxRight > 0
-        ? (finalMetrics.actualBoundingBoxLeft - finalMetrics.actualBoundingBoxRight) / 2
-        : 0
+    const xOffset = hasValidHorizontalInkBounds(finalMetrics)
+      ? (finalMetrics.actualBoundingBoxLeft - finalMetrics.actualBoundingBoxRight) / 2
+      : 0
     const yOffset =
-      finalMetrics.actualBoundingBoxAscent > 0 || finalMetrics.actualBoundingBoxDescent > 0
+      finalMetrics.actualBoundingBoxAscent > 0 && finalMetrics.actualBoundingBoxDescent > 0
         ? (finalMetrics.actualBoundingBoxAscent - finalMetrics.actualBoundingBoxDescent) / 2
         : 0
 
@@ -306,9 +305,18 @@ function drawOncallText(
   context.restore()
 }
 
+function hasValidHorizontalInkBounds(metrics: TextMetrics): boolean {
+  return (
+    metrics.actualBoundingBoxLeft > 0 &&
+    metrics.actualBoundingBoxRight > 0 &&
+    metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight >= metrics.width * 0.7
+  )
+}
+
 function measureInkWidth(metrics: TextMetrics): number {
+  if (!hasValidHorizontalInkBounds(metrics)) return metrics.width
   const bboxWidth = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight
-  return bboxWidth > 0 ? Math.max(bboxWidth, metrics.width * 0.9) : metrics.width
+  return Math.max(bboxWidth, metrics.width * 0.9)
 }
 
 function measureInkHeight(metrics: TextMetrics, fontSize: number): number {

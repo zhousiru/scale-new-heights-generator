@@ -19,9 +19,15 @@ import {
 } from '../../config/defaults'
 import { AVATAR_TEXT_RULE_OPTIONS, type AvatarTextRule } from '../../config/textRule'
 
-type AvatarAdvancedControlsProps = Pick<AvatarEditor, 'controls' | 'updateControl'>
+type AvatarAdvancedControlsProps = Pick<AvatarEditor, 'controls' | 'updateControl'> & {
+  onSolidFillChange: (solid: boolean) => void
+}
 
-export function AvatarAdvancedControls({ controls, updateControl }: AvatarAdvancedControlsProps) {
+export function AvatarAdvancedControls({
+  controls,
+  updateControl,
+  onSolidFillChange,
+}: AvatarAdvancedControlsProps) {
   const defaults = DEFAULT_AVATAR_CONTROLS
   const defaultFontWeight = defaultFontWeightForMode(controls.mode)
   const hasAdvancedParams =
@@ -55,7 +61,7 @@ export function AvatarAdvancedControls({ controls, updateControl }: AvatarAdvanc
         <div className="field avatar-field">
           <FieldLabel
             isDirty={controls.solidFill !== defaults.solidFill}
-            onReset={() => updateControl('solidFill', defaults.solidFill)}
+            onReset={() => onSolidFillChange(defaults.solidFill)}
           >
             背景填充
           </FieldLabel>
@@ -64,7 +70,7 @@ export function AvatarAdvancedControls({ controls, updateControl }: AvatarAdvanc
               type="button"
               className={`avatar-segmented-item${!controls.solidFill ? ' is-active' : ''}`}
               aria-pressed={!controls.solidFill}
-              onClick={() => updateControl('solidFill', false)}
+              onClick={() => onSolidFillChange(false)}
             >
               渐变
             </button>
@@ -72,7 +78,7 @@ export function AvatarAdvancedControls({ controls, updateControl }: AvatarAdvanc
               type="button"
               className={`avatar-segmented-item${controls.solidFill ? ' is-active' : ''}`}
               aria-pressed={controls.solidFill}
-              onClick={() => updateControl('solidFill', true)}
+              onClick={() => onSolidFillChange(true)}
             >
               纯色
             </button>
