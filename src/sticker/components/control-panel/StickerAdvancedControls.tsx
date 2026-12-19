@@ -125,9 +125,14 @@ export function StickerAdvancedControls({
             variant="secondary"
             size="sm"
             active={controls.autoFlat}
+            disabled={!controls.peak}
             type="button"
             aria-pressed={controls.autoFlat}
-            title="多行平铺（换行后自动关闭文字上下浮动；关闭时多行仍保留错位攀登）"
+            title={
+              controls.peak
+                ? '多行平铺（开启错位攀登时，换行后自动关闭文字上下浮动；关闭则多行保留错位）'
+                : '多行平铺（仅在开启「错位攀登」时生效）'
+            }
             onClick={() => updateControl('autoFlat', !controls.autoFlat)}
           >
             {controls.autoFlat ? '多行平铺' : '多行错位'}

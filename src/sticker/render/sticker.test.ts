@@ -8,8 +8,9 @@ import {
 } from './layout'
 import { fontSpec, stickerFontDescriptor, usesFeatureFont } from './font'
 import { findOpaqueBounds } from './canvas'
+import { computeIconBox } from './glyphs'
 import { splitGraphemes } from '../../shared/render/input'
-import type { GlyphMeasurement } from './types'
+import { IDENTITY_GLYPH_TRANSFORM, type GlyphMeasurement } from './types'
 
 function createMeasurement(width: number, fontSize: number): GlyphMeasurement {
   return {
@@ -353,6 +354,38 @@ describe('createStickerLayout', () => {
 
     expect(layout.lines).toEqual([text])
     expect(layout.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
+  })
+
+  it('keeps single-line vertical jitter when trailing lines are whitespace-only', () => {
+    const layout = createStickerLayout('高峰不常有\n ', {
+      fontSize: 220,
+      letterSpacing: -8,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      autoWrap: true,
+      autoFlat: true,
+      measureGlyph,
+    })
+
+    expect(layout.placements.map((p) => p.baselineY)).toEqual([-16, 16, -16, 16, -16])
+  })
+
+  it('anchors the prefix icon to the first line left edge when line 1 is narrower', () => {
+    const layout = createStickerLayout('高峰\n高峰不常有', {
+      fontSize: 200,
+      letterSpacing: 0,
+      lineHeight: 1,
+      alternatingOffset: 0,
+      measureGlyph,
+    })
+
+    const fakeIcon = { width: 64, height: 64 } as ImageBitmap
+    const iconBox = computeIconBox(fakeIcon, layout, 200, IDENTITY_GLYPH_TRANSFORM)
+    const firstGlyph = layout.placements[0]
+
+    // 第一行更短居中时，图标应紧贴第一行左边缘（gap = 200 * 0.18 = 36），而非漂浮在第二行左侧。
+    expect(firstGlyph.bounds.minX).toBeGreaterThan(layout.bounds.minX + 100)
+    expect(firstGlyph.bounds.minX - iconBox.maxX).toBeCloseTo(200 * 0.18, 5)
   })
 })
 

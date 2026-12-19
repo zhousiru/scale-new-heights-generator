@@ -66,17 +66,32 @@ export function wrapStickerText(text: string, options: WrapStickerTextOptions): 
     prepareParagraph(paragraph, fontSize, options.letterSpacing, options.measureGlyph, singleLineThreshold),
   )
 
-  const maxRawWidth = prepared.reduce((max, p) => Math.max(max, p.rawWidth), 0)
+  const firstNonEmpty = prepared.findIndex((p) => p.items.length > 0)
+  if (firstNonEmpty === -1) {
+    return paragraphs
+  }
+  const lastNonEmpty = prepared.findLastIndex((p) => p.items.length > 0)
+  const nonEmptyCount = prepared.filter((p) => p.items.length > 0).length
+
+  const maxRawWidth = prepared.reduce(
+    (max, p) => (p.items.length > 0 ? Math.max(max, p.rawWidth) : max),
+    0,
+  )
   if (maxRawWidth <= singleLineThreshold) {
     return paragraphs
   }
 
-  if (prepared.length === 1) {
-    return wrapSingleParagraph(prepared[0], fontSize, lineSpacing)
+  if (nonEmptyCount === 1) {
+    const wrapped = wrapSingleParagraph(prepared[firstNonEmpty], fontSize, lineSpacing)
+    return [
+      ...paragraphs.slice(0, firstNonEmpty),
+      ...wrapped,
+      ...paragraphs.slice(firstNonEmpty + 1),
+    ]
   }
 
-  const rawHeight = (prepared.length - 1) * lineSpacing + fontSize
-  const rawAspect = maxRawWidth / Math.max(1, rawHeight)
+  const rawVisualHeight = (lastNonEmpty - firstNonEmpty) * lineSpacing + fontSize
+  const rawAspect = maxRawWidth / Math.max(1, rawVisualHeight)
   if (rawAspect <= MULTI_LINE_MAX_ASPECT_RATIO) {
     return paragraphs
   }
@@ -104,6 +119,7 @@ function wrapSingleParagraph(
   for (let lineCount = minLines; lineCount <= maxLines; lineCount += 1) {
     const partition = partitionParagraph(paragraph, lineCount)
     const score = scoreWrappedLayout(
+      partition.lines,
       partition.widths,
       [partition.widths],
       fontSize,
@@ -123,7 +139,10 @@ function wrapMultipleParagraphs(
   fontSize: number,
   lineSpacing: number,
 ): string[] {
-  const totalWidth = paragraphs.reduce((sum, p) => sum + p.rawWidth, 0)
+  const totalWidth = paragraphs.reduce(
+    (sum, p) => (p.items.length > 0 ? sum + p.rawWidth : sum),
+    0,
+  )
   const baseTargetWidth = Math.max(
     fontSize * 3,
     Math.sqrt(totalWidth * lineSpacing * TARGET_ASPECT_RATIO),
@@ -142,8 +161,8 @@ function wrapMultipleParagraphs(
     for (const paragraph of paragraphs) {
       if (paragraph.items.length <= 1 || paragraph.rawWidth <= targetWidth * 1.12) {
         candidateLines.push(paragraph.rawText)
-        candidateWidths.push(paragraph.rawWidth)
-        wrappedGroups.push([paragraph.rawWidth])
+        candidateWidths.push(paragraph.items.length > 0 ? paragraph.rawWidth : 0)
+        wrappedGroups.push(paragraph.items.length > 0 ? [paragraph.rawWidth] : [])
         continue
       }
 
@@ -157,7 +176,13 @@ function wrapMultipleParagraphs(
       wrappedGroups.push(partition.widths)
     }
 
-    const score = scoreWrappedLayout(candidateWidths, wrappedGroups, fontSize, lineSpacing)
+    const score = scoreWrappedLayout(
+      candidateLines,
+      candidateWidths,
+      wrappedGroups,
+      fontSize,
+      lineSpacing,
+    )
     if (score < bestScore) {
       bestScore = score
       bestLines = candidateLines
@@ -450,14 +475,20 @@ function lineCost(width: number, idealWidth: number, isLast: boolean): number {
 }
 
 function scoreWrappedLayout(
+  lines: string[],
   lineWidths: number[],
   wrappedGroups: number[][],
   fontSize: number,
   lineSpacing: number,
 ): number {
-  const lineCount = lineWidths.length
-  const maxW = lineWidths.reduce((max, w) => Math.max(max, w), 1)
-  const totalH = Math.max(1, (lineCount - 1) * lineSpacing + fontSize)
+  const firstNonEmpty = lines.findIndex((line) => line.trim().length > 0)
+  const lastNonEmpty = lines.findLastIndex((line) => line.trim().length > 0)
+  const visualLineSpan = firstNonEmpty === -1 ? 1 : lastNonEmpty - firstNonEmpty + 1
+  const maxW = lineWidths.reduce(
+    (max, w, i) => (lines[i].trim().length > 0 ? Math.max(max, w) : max),
+    1,
+  )
+  const totalH = Math.max(1, (visualLineSpan - 1) * lineSpacing + fontSize)
   const aspect = maxW / totalH
   const logRatio = Math.log(aspect / TARGET_ASPECT_RATIO)
   const aspectPenalty = logRatio * logRatio * (aspect < 0.85 ? 1.8 : 1)

@@ -78,7 +78,7 @@ export function createStickerLayout(
         measureGlyph: options.measureGlyph,
       })
     : text.split(/\r\n|\r|\n/)
-  const nonEmptyLineCount = lines.filter((line) => line.length > 0).length
+  const nonEmptyLineCount = lines.filter((line) => line.trim().length > 0).length
   const effectiveAlternatingOffset =
     options.autoFlat && nonEmptyLineCount > 1 ? 0 : options.alternatingOffset
   const lineSpacing = options.fontSize * lineHeight

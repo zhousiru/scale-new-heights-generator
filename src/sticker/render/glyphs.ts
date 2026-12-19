@@ -392,7 +392,8 @@ export function computeIconBox(
   const lineTop = first ? first.baselineY - fontSize * 0.72 : -fontSize * 0.72
   const centerY = lineTop + size / 2
 
-  const maxX = layout.bounds.minX - gap
+  const firstLineMinX = first ? first.bounds.minX : layout.bounds.minX
+  const maxX = firstLineMinX - gap
   const minX = maxX - drawWidth
   const box = {
     minX,

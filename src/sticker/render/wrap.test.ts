@@ -141,4 +141,20 @@ describe('wrapStickerText', () => {
 
     expect(lines).toEqual(['🚀🔥🎉✨', '💯🎯🏆🌟'])
   })
+
+  it('ignores leading and trailing empty or whitespace-only lines when wrapping', () => {
+    const trailing = wrapStickerText('今天天气真不错啊\n\n', baseOptions)
+    expect(trailing.filter((line) => line.trim().length > 0)).toEqual(['今天天气', '真不错啊'])
+
+    const surrounded = wrapStickerText('\n今天天气真不错啊\n ', baseOptions)
+    expect(surrounded.filter((line) => line.trim().length > 0)).toEqual(['今天天气', '真不错啊'])
+
+    const multiWithBlanks = wrapStickerText(
+      '\n今天天气真不错我们一起去吃火锅吧\n顺便再买两杯奶茶回来大家一起喝\n\n',
+      baseOptions,
+    )
+    const visible = multiWithBlanks.filter((line) => line.trim().length > 0)
+    expect(visible.length).toBeGreaterThanOrEqual(5)
+    expect(visible.length).toBeLessThanOrEqual(7)
+  })
 })
