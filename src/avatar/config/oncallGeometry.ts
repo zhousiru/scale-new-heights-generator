@@ -12,7 +12,7 @@ export const ONCALL_RING = {
   tailCp1Y: 0.8774,
   tailCp2X: 0.4109,
   tailCp2Y: 0.8986,
-  textOpticalShiftY: -0.016,
+  textOpticalShiftY: 0,
 } as const
 
 /** Oncall 气泡白环 SVG 路径（viewBox="0 0 1024 1024", fillRule="evenodd"） */

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { AVATAR_MODES } from './defaults'
+import { AVATAR_FONT_FAMILY } from '../render/font'
 import {
   AVATAR_STYLES,
   ONCALL_AVATAR_STYLES,
@@ -85,5 +87,14 @@ describe('Feishu avatar text rules', () => {
     expect(applyAvatarTextRule('李四', 'personal')).toBe('李四')
     expect(applyAvatarTextRule('John Doe', 'personal')).toBe('JD')
     expect(applyAvatarTextRule('alice', 'personal')).toBe('AL')
+  })
+
+  it('exposes exactly 3 non-redundant avatar modes and unified cross-platform font stack', () => {
+    expect(AVATAR_MODES).toEqual(['fill', 'outline', 'oncall'])
+    expect(AVATAR_FONT_FAMILY).toContain('InterVariable')
+    expect(AVATAR_FONT_FAMILY).toContain('Segoe UI')
+    expect(AVATAR_FONT_FAMILY).toContain('Microsoft YaHei')
+    expect(AVATAR_FONT_FAMILY).toContain('PingFang SC')
+    expect(AVATAR_FONT_FAMILY).toContain('Noto Sans SC')
   })
 })

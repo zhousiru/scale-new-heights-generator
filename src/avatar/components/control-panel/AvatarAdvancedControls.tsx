@@ -34,16 +34,13 @@ export function AvatarAdvancedControls({
     controls.flash !== defaults.flash ||
     controls.flashStops !== defaults.flashStops ||
     controls.solidFill !== defaults.solidFill ||
-    controls.tenantRounded !== defaults.tenantRounded ||
-    controls.tenantBorder !== defaults.tenantBorder ||
     controls.textRule !== defaults.textRule ||
     controls.fontScale !== defaults.fontScale ||
     controls.fontWeight !== defaultFontWeight ||
     controls.lineHeight !== defaults.lineHeight ||
     controls.size !== defaults.size
 
-  const showFillToggle = controls.mode === 'fill' || controls.mode === 'tenant'
-  const showTenantOptions = controls.mode === 'tenant'
+  const showFillToggle = controls.mode === 'fill'
   const showTextRule = controls.mode !== 'oncall'
 
   return (
@@ -84,64 +81,6 @@ export function AvatarAdvancedControls({
             </button>
           </div>
         </div>
-      )}
-
-      {showTenantOptions && (
-        <>
-          <div className="field avatar-field">
-            <FieldLabel
-              isDirty={controls.tenantRounded !== defaults.tenantRounded}
-              onReset={() => updateControl('tenantRounded', defaults.tenantRounded)}
-            >
-              方块圆角
-            </FieldLabel>
-            <div className="avatar-segmented avatar-field-control">
-              <button
-                type="button"
-                className={`avatar-segmented-item${controls.tenantRounded ? ' is-active' : ''}`}
-                aria-pressed={controls.tenantRounded}
-                onClick={() => updateControl('tenantRounded', true)}
-              >
-                圆角方块
-              </button>
-              <button
-                type="button"
-                className={`avatar-segmented-item${!controls.tenantRounded ? ' is-active' : ''}`}
-                aria-pressed={!controls.tenantRounded}
-                onClick={() => updateControl('tenantRounded', false)}
-              >
-                直角满幅
-              </button>
-            </div>
-          </div>
-
-          <div className="field avatar-field">
-            <FieldLabel
-              isDirty={controls.tenantBorder !== defaults.tenantBorder}
-              onReset={() => updateControl('tenantBorder', defaults.tenantBorder)}
-            >
-              细内描边
-            </FieldLabel>
-            <div className="avatar-segmented avatar-field-control">
-              <button
-                type="button"
-                className={`avatar-segmented-item${controls.tenantBorder ? ' is-active' : ''}`}
-                aria-pressed={controls.tenantBorder}
-                onClick={() => updateControl('tenantBorder', true)}
-              >
-                开启
-              </button>
-              <button
-                type="button"
-                className={`avatar-segmented-item${!controls.tenantBorder ? ' is-active' : ''}`}
-                aria-pressed={!controls.tenantBorder}
-                onClick={() => updateControl('tenantBorder', false)}
-              >
-                关闭
-              </button>
-            </div>
-          </div>
-        </>
       )}
 
       {showTextRule && (

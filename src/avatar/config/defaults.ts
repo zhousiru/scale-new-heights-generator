@@ -17,8 +17,6 @@ export interface AvatarControls {
   mode: AvatarMode
   customColors: string[]
   solidFill: boolean
-  tenantRounded: boolean
-  tenantBorder: boolean
   textRule: AvatarTextRule
   size: number
   rotation: number
@@ -30,9 +28,9 @@ export interface AvatarControls {
   flashStops: number
 }
 
-export type AvatarMode = 'fill' | 'outline' | 'tenant' | 'oncall'
+export type AvatarMode = 'fill' | 'outline' | 'oncall'
 
-export const AVATAR_MODES: readonly AvatarMode[] = ['fill', 'outline', 'tenant', 'oncall']
+export const AVATAR_MODES: readonly AvatarMode[] = ['fill', 'outline', 'oncall']
 
 /** 头像输出尺寸最小值 */
 export const AVATAR_SIZE_MIN = 128
@@ -60,8 +58,6 @@ export const DEFAULT_AVATAR_CONTROLS: AvatarControls = {
   mode: 'fill',
   customColors: [],
   solidFill: false,
-  tenantRounded: true,
-  tenantBorder: true,
   textRule: 'auto',
   size: 512,
   rotation: 0,
@@ -74,7 +70,7 @@ export const DEFAULT_AVATAR_CONTROLS: AvatarControls = {
 }
 
 export function isAvatarMode(value: unknown): value is AvatarMode {
-  return value === 'fill' || value === 'outline' || value === 'tenant' || value === 'oncall'
+  return value === 'fill' || value === 'outline' || value === 'oncall'
 }
 
 export function defaultAvatarStyleForMode(mode: AvatarMode): AvatarStyle {
@@ -116,14 +112,6 @@ export function normalizeAvatarControls(value: unknown): AvatarControls {
       typeof input.solidFill === 'boolean'
         ? input.solidFill
         : DEFAULT_AVATAR_CONTROLS.solidFill,
-    tenantRounded:
-      typeof input.tenantRounded === 'boolean'
-        ? input.tenantRounded
-        : DEFAULT_AVATAR_CONTROLS.tenantRounded,
-    tenantBorder:
-      typeof input.tenantBorder === 'boolean'
-        ? input.tenantBorder
-        : DEFAULT_AVATAR_CONTROLS.tenantBorder,
     textRule: isAvatarTextRule(input.textRule)
       ? input.textRule
       : DEFAULT_AVATAR_CONTROLS.textRule,

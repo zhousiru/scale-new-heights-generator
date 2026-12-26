@@ -8,7 +8,6 @@ interface AvatarModePickerProps {
   previewGradient: string
   previewSolid: string
   useSolidFill: boolean
-  tenantRounded: boolean
   onModeChange: (value: AvatarMode) => void
 }
 
@@ -18,7 +17,6 @@ const MODE_OPTIONS: {
 }[] = [
   { id: 'fill', label: '彩底白字' },
   { id: 'outline', label: '彩环同色字' },
-  { id: 'tenant', label: '租户方块' },
   { id: 'oncall', label: 'Oncall 群' },
 ]
 
@@ -27,7 +25,6 @@ export function AvatarModePicker({
   previewGradient,
   previewSolid,
   useSolidFill,
-  tenantRounded,
   onModeChange,
 }: AvatarModePickerProps) {
   const fillBg = useSolidFill ? previewSolid : previewGradient
@@ -50,7 +47,6 @@ export function AvatarModePicker({
               fillBg={fillBg}
               gradientBg={previewGradient}
               solid={previewSolid}
-              tenantRounded={tenantRounded}
             />
             <span className="avatar-mode-card-label">{option.label}</span>
           </Button>
@@ -65,13 +61,11 @@ function AvatarModeThumb({
   fillBg,
   gradientBg,
   solid,
-  tenantRounded,
 }: {
   mode: AvatarMode
   fillBg: string
   gradientBg: string
   solid: string
-  tenantRounded: boolean
 }) {
   if (mode === 'oncall') {
     return (
@@ -88,15 +82,7 @@ function AvatarModeThumb({
     )
   }
 
-  const label = mode === 'tenant' ? '租' : '群'
-  const extraClass =
-    mode === 'tenant'
-      ? tenantRounded
-        ? ' avatar-mode-thumb-tenant'
-        : ' avatar-mode-thumb-tenant-square'
-      : mode === 'outline'
-        ? ' avatar-mode-thumb-outline'
-        : ''
+  const extraClass = mode === 'outline' ? ' avatar-mode-thumb-outline' : ''
 
   return (
     <span
@@ -107,7 +93,7 @@ function AvatarModeThumb({
       } as CSSProperties}
       aria-hidden="true"
     >
-      {label}
+      群
     </span>
   )
 }

@@ -79,29 +79,20 @@ describe('node avatar renderer', () => {
     expect(nearBr.b).toBeLessThan(240)
   })
 
-  it('renders tenant mode with rounded transparent corners and optional square mode', async () => {
-    const rounded = await renderPixels({
-      text: '字节',
-      mode: 'tenant',
-      style: 'aurora',
-      tenantRounded: true,
-      tenantBorder: true,
-      size: 256,
-    })
-    expect(rounded.pixelAt(0, 0).a).toBe(0)
-    expect(rounded.pixelAt(128, 24).a).toBe(255)
+  it('always exports full-bleed opaque square canvases across fill, outline, and oncall modes', async () => {
+    const cases = [
+      { text: '字节跳动', mode: 'fill' as const, style: 'aurora' as const, solidFill: true, textRule: 'tenant' as const },
+      { text: '前端群', mode: 'fill' as const, style: 'sunset' as const },
+      { text: '群', mode: 'outline' as const, style: 'deepBlue' as const },
+      { text: 'P0', mode: 'oncall' as const, style: 'oncallRed' as const },
+    ]
 
-    const square = await renderPixels({
-      text: '字节',
-      mode: 'tenant',
-      style: 'aurora',
-      tenantRounded: false,
-      solidFill: true,
-      size: 256,
-    })
-    const corner = square.pixelAt(2, 2)
-    expect(corner.a).toBe(255)
-    expect(corner.b).toBeGreaterThan(200)
+    for (const input of cases) {
+      const rendered = await renderPixels({ ...input, size: 256 })
+      for (const [x, y] of [[0, 0], [255, 0], [0, 255], [255, 255]]) {
+        expect(rendered.pixelAt(x, y).a).toBe(255)
+      }
+    }
   })
 
   it('renders outline mode with calibrated 0.03125 ring stroke', async () => {
@@ -169,40 +160,56 @@ describe('node avatar renderer', () => {
     }
   })
 
-  it('keeps CJK Oncall text horizontally centered inside the inner ellipse without shifting into the ring', async () => {
+  it('keeps Oncall text dead-center vertically and horizontally inside the inner ellipse for P0, P1, P2, CJK, and multiline', async () => {
     const size = 256
-    const { pixelAt } = await renderPixels({
-      text: '紧急',
-      mode: 'oncall',
-      style: 'oncallRed',
-      size,
-    })
-
-    // Scan strictly inside the inner ellipse (margin 0.02 inside ring walls) for white text ink
-    let minX = size
-    let maxX = -1
     const cx = size * 0.5
     const cy = size * 0.5
     const safeRx = size * (0.312 - 0.02)
     const safeRy = size * (0.325 - 0.02)
-    for (let y = Math.floor(cy - safeRy); y <= Math.ceil(cy + safeRy); y += 1) {
-      for (let x = Math.floor(cx - safeRx); x <= Math.ceil(cx + safeRx); x += 1) {
-        const nx = (x - cx) / safeRx
-        const ny = (y - cy) / safeRy
-        if (nx * nx + ny * ny > 1) continue
-        const p = pixelAt(x, y)
-        if (p.r > 240 && p.g > 240 && p.b > 240) {
-          if (x < minX) minX = x
-          if (x > maxX) maxX = x
+
+    const cases = [
+      { text: 'P0', style: 'oncallRed' as const },
+      { text: 'P1', style: 'oncallOrange' as const },
+      { text: 'P2', style: 'oncallYellow' as const },
+      { text: '紧急', style: 'oncallRed' as const },
+      { text: '值班\n通知', style: 'oncallBlue' as const },
+    ]
+
+    for (const item of cases) {
+      const { pixelAt } = await renderPixels({
+        text: item.text,
+        mode: 'oncall',
+        style: item.style,
+        size,
+      })
+
+      let minX = size
+      let maxX = -1
+      let minY = size
+      let maxY = -1
+      for (let y = Math.floor(cy - safeRy); y <= Math.ceil(cy + safeRy); y += 1) {
+        for (let x = Math.floor(cx - safeRx); x <= Math.ceil(cx + safeRx); x += 1) {
+          const nx = (x - cx) / safeRx
+          const ny = (y - cy) / safeRy
+          if (nx * nx + ny * ny > 1) continue
+          const p = pixelAt(x, y)
+          if (p.r > 240 && p.g > 240 && p.b > 240) {
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+          }
         }
       }
-    }
 
-    expect(maxX).toBeGreaterThan(minX)
-    const inkCenterX = (minX + maxX) / 2
-    // Centered within ±4% of canvas width and well clear of both inner ring walls (0.188..0.812)
-    expect(Math.abs(inkCenterX - cx)).toBeLessThan(size * 0.04)
-    expect(minX).toBeGreaterThan(size * 0.22)
-    expect(maxX).toBeLessThan(size * 0.78)
+      expect(maxX).toBeGreaterThan(minX)
+      expect(maxY).toBeGreaterThan(minY)
+      const inkCenterX = (minX + maxX) / 2
+      const inkCenterY = (minY + maxY) / 2
+      expect(Math.abs(inkCenterX - cx)).toBeLessThan(size * 0.04)
+      expect(Math.abs(inkCenterY - cy)).toBeLessThan(size * 0.015)
+      expect(minX).toBeGreaterThan(size * 0.2)
+      expect(maxX).toBeLessThan(size * 0.8)
+    }
   })
 })

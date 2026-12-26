@@ -18,7 +18,7 @@ export type AvatarSearch = SearchRecord
 
 /** 头像 URL query 支持的短键集合 */
 const AVATAR_SEARCH_KEYS = new Set([
-  't', 'st', 'md', 'c', 'sf', 'rd', 'tb', 'tr',
+  't', 'st', 'md', 'c', 'sf', 'tr',
   's', 'r', 'ga', 'fz', 'fw', 'lh', 'fx',
 ])
 
@@ -33,8 +33,6 @@ export function controlsToSearch(controls: AvatarControls): AvatarSearch {
     search.c = controls.customColors.map((hex) => hex.replace(/^#/, '')).join(',')
   }
   put('sf', controls.solidFill, defaults.solidFill)
-  put('rd', controls.tenantRounded, defaults.tenantRounded)
-  put('tb', controls.tenantBorder, defaults.tenantBorder)
   put('tr', controls.textRule, defaults.textRule)
   put('s', controls.size, defaults.size)
   put('r', controls.rotation, defaults.rotation)
@@ -59,8 +57,6 @@ export function searchToControls(search: AvatarSearch): AvatarControls {
     mode: get('md'),
     customColors,
     solidFill: boolean('sf'),
-    tenantRounded: boolean('rd'),
-    tenantBorder: boolean('tb'),
     textRule: get('tr'),
     size: number('s'),
     rotation: number('r'),

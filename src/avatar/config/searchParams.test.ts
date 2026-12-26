@@ -100,25 +100,21 @@ describe('avatar search params', () => {
     })
   })
 
-  it('支持 tenant 模式选项、纯色开关与飞书取字规则往返序列化', () => {
+  it('支持 fill 模式纯色开关与租户首字取字规则往返序列化，并忽略已移除的 tenant/rd/tb 参数', () => {
     const controls = searchToControls({
       t: '字节跳动',
-      md: 'tenant',
+      md: 'fill',
       st: 'deepBlue',
       sf: '1',
-      rd: '0',
-      tb: '0',
       tr: 'tenant',
       c: '#3370ff',
     })
 
     expect(controls).toMatchObject({
       text: '字节跳动',
-      mode: 'tenant',
+      mode: 'fill',
       style: 'deepBlue',
       solidFill: true,
-      tenantRounded: false,
-      tenantBorder: false,
       textRule: 'tenant',
       customColors: ['#3370FF'],
       gradientAngle: 180,
@@ -126,11 +122,18 @@ describe('avatar search params', () => {
     expect(controlsToSearch(controls)).toEqual({
       t: '字节跳动',
       st: 'deepBlue',
-      md: 'tenant',
       c: '3370FF',
       sf: '1',
-      rd: '0',
-      tb: '0',
+      tr: 'tenant',
+    })
+
+    expect(searchToControls({ md: 'tenant', t: '字节', tr: 'tenant' })).toMatchObject({
+      text: '字节',
+      mode: 'fill',
+      textRule: 'tenant',
+    })
+    expect(validateAvatarSearch({ md: 'fill', rd: '0', tb: '1', tr: 'tenant' })).toEqual({
+      md: 'fill',
       tr: 'tenant',
     })
   })

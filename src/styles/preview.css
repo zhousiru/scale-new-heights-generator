@@ -62,16 +62,6 @@
   background: transparent;
 }
 
-.avatar-app[data-avatar-mode='tenant'][data-tenant-rounded='true'] .preview-media {
-  border-radius: 22%;
-  box-shadow: none;
-}
-
-.avatar-app[data-avatar-mode='tenant'][data-tenant-rounded='false'] .preview-media {
-  border-radius: 0;
-  box-shadow: 0 0 0 1px var(--border);
-}
-
 .preview-media.stale {
   opacity: 0.35;
 }

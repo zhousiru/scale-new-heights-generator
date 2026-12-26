@@ -1,8 +1,8 @@
 export {
   OUTLINE_STROKE_RATIO,
-  TENANT_RADIUS_RATIO,
   renderAvatar,
 } from './render/avatar'
+export { AVATAR_FONT_FAMILY } from './render/font'
 export {
   AVATAR_MODES,
   DEFAULT_AVATAR_CONTROLS,

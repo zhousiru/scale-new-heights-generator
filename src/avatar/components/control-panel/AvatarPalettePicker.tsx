@@ -21,7 +21,6 @@ interface AvatarPalettePickerProps {
   tab: PaletteTab
   customColors: string[]
   solidFill: boolean
-  tenantRounded: boolean
   onTabChange: (tab: PaletteTab) => void
   onStyleSelect: (style: AvatarStyle) => void
   onCustomColorChange: (index: 0 | 1, hex: string) => void
@@ -37,7 +36,6 @@ export function AvatarPalettePicker({
   tab,
   customColors,
   solidFill,
-  tenantRounded,
   onTabChange,
   onStyleSelect,
   onCustomColorChange,
@@ -69,7 +67,7 @@ export function AvatarPalettePicker({
   const activePreset = AVATAR_STYLES[style]
   const startHex = customColors[0] ?? (mode === 'outline' || solidFill ? activePreset.solid : activePreset.stops[0].srgb)
   const endHex = customColors[1] ?? activePreset.stops[1].srgb
-  const singleColorCustom = mode === 'outline' || ((mode === 'fill' || mode === 'tenant') && solidFill)
+  const singleColorCustom = mode === 'outline' || (mode === 'fill' && solidFill)
 
   return (
     <div className="avatar-palette">
@@ -164,7 +162,7 @@ export function AvatarPalettePicker({
             </span>
           </div>
 
-          {(mode === 'fill' || mode === 'tenant') && (
+          {mode === 'fill' && (
             <div className="avatar-segmented avatar-segmented-compact">
               <button
                 type="button"
@@ -197,7 +195,6 @@ export function AvatarPalettePicker({
                 preset={preset}
                 mode={mode}
                 solidFill={solidFill}
-                tenantRounded={tenantRounded}
                 isSelected={isSelected}
                 onSelect={() => onStyleSelect(preset.id)}
               />
@@ -213,14 +210,12 @@ function AvatarSwatchButton({
   preset,
   mode,
   solidFill,
-  tenantRounded,
   isSelected,
   onSelect,
 }: {
   preset: AvatarStylePreset
   mode: AvatarMode
   solidFill: boolean
-  tenantRounded: boolean
   isSelected: boolean
   onSelect: () => void
 }) {
@@ -257,14 +252,7 @@ function AvatarSwatchButton({
         ? preset.solid
         : gradientCss
 
-  const shapeClass =
-    mode === 'outline'
-      ? ' avatar-swatch-outline'
-      : mode === 'tenant'
-        ? tenantRounded
-          ? ' avatar-swatch-tenant'
-          : ' avatar-swatch-tenant-square'
-        : ''
+  const shapeClass = mode === 'outline' ? ' avatar-swatch-outline' : ''
 
   return (
     <button

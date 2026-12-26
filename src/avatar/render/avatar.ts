@@ -10,6 +10,7 @@ import {
 import { ONCALL_RING } from '../config/oncallGeometry'
 import { AVATAR_STYLES, getAvatarStyleStops } from '../config/styles'
 import { applyAvatarTextRule } from '../config/textRule'
+import { AVATAR_FONT_FAMILY, ensureAvatarFontLoaded } from './font'
 
 interface AvatarLine {
   text: string
@@ -33,22 +34,18 @@ interface AvatarPaint {
 const MAX_AUTO_LINES = 5
 /** 彩环模式外圈描边相对头像尺寸的比例（飞书规范 6.5 / 208） */
 export const OUTLINE_STROKE_RATIO = 0.03125
-/** 租户方块模式圆角半径相对头像尺寸的比例 */
-export const TENANT_RADIUS_RATIO = 0.22
-/** 租户方块模式内描边颜色（飞书 N900 10%） */
-const TENANT_BORDER_COLOR = 'rgba(31, 35, 41, 0.10)'
 /** 文字布局半径相对头像内容半径的比例 */
 const TEXT_RADIUS_RATIO = 0.85
 /** 单行文字墨迹半高相对行高的比例 */
 const LINE_INK_HALF_HEIGHT_RATIO = 0.34
-/** 头像渲染使用的系统字体族 */
-const FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif'
 
 export async function renderAvatar(input: TextRenderInput<AvatarControls>) {
   const controls = normalizeTextRenderInput(input, normalizeAvatarControls)
   if (!hasAvatarText(controls.text)) {
     throw new Error('Text is required for avatar export.')
   }
+
+  await ensureAvatarFontLoaded()
 
   const displayText =
     controls.mode === 'oncall'
@@ -94,39 +91,7 @@ function drawBackground(
     return
   }
 
-  if (controls.mode === 'tenant') {
-    const fill = paint.useGradient ? paint.gradient : paint.solid
-    const cornerRadius = controls.tenantRounded ? size * TENANT_RADIUS_RATIO : 0
-
-    if (cornerRadius > 0) {
-      traceRoundedRect(context, 0, 0, size, size, cornerRadius)
-      context.fillStyle = fill
-      context.fill()
-    } else {
-      context.fillStyle = fill
-      context.fillRect(0, 0, size, size)
-    }
-
-    if (controls.tenantBorder) {
-      const borderWidth = Math.max(1, size / 208)
-      const inset = borderWidth / 2
-      const innerSize = size - borderWidth
-      const innerRadius = Math.max(0, cornerRadius - inset)
-      context.save()
-      context.lineWidth = borderWidth
-      context.strokeStyle = TENANT_BORDER_COLOR
-      if (innerRadius > 0) {
-        traceRoundedRect(context, inset, inset, innerSize, innerSize, innerRadius)
-        context.stroke()
-      } else {
-        context.strokeRect(inset, inset, innerSize, innerSize)
-      }
-      context.restore()
-    }
-    return
-  }
-
-  // fill / oncall: 全画幅背景填充
+  // fill / oncall: 全画幅背景填充（始终导出满幅正方形，由飞书客户端自行裁圆或裁圆角）
   context.fillStyle = paint.useGradient ? paint.gradient : paint.solid
   context.fillRect(0, 0, size, size)
 
@@ -164,24 +129,6 @@ function drawOncallSpeechBubbleRing(
   context.fillStyle = '#ffffff'
   context.fill('evenodd')
   context.restore()
-}
-
-function traceRoundedRect(
-  context: OffscreenCanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): void {
-  const r = Math.min(radius, width / 2, height / 2)
-  context.beginPath()
-  context.moveTo(x + r, y)
-  context.arcTo(x + width, y, x + width, y + height, r)
-  context.arcTo(x + width, y + height, x, y + height, r)
-  context.arcTo(x, y + height, x, y, r)
-  context.arcTo(x, y, x + width, y, r)
-  context.closePath()
 }
 
 function drawText(
@@ -266,7 +213,7 @@ function drawOncallText(
       ? (finalMetrics.actualBoundingBoxLeft - finalMetrics.actualBoundingBoxRight) / 2
       : 0
     const yOffset =
-      finalMetrics.actualBoundingBoxAscent > 0 && finalMetrics.actualBoundingBoxDescent > 0
+      finalMetrics.actualBoundingBoxAscent + finalMetrics.actualBoundingBoxDescent > 0
         ? (finalMetrics.actualBoundingBoxAscent - finalMetrics.actualBoundingBoxDescent) / 2
         : 0
 
@@ -547,7 +494,8 @@ function textBlockCenterOffset(
 
   for (const line of layout.lines) {
     const metrics = context.measureText(line.text)
-    const hasInkBounds = metrics.actualBoundingBoxAscent > 0 || metrics.actualBoundingBoxDescent > 0
+    const hasInkBounds =
+      metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent > 0
     const lineTop = hasInkBounds
       ? line.y - metrics.actualBoundingBoxAscent
       : line.y - layout.lineHeight / 2
@@ -563,7 +511,7 @@ function textBlockCenterOffset(
 }
 
 function fontSpec(fontSize: number, fontWeight: number): string {
-  return `${fontWeight} ${fontSize}px ${FONT_FAMILY}`
+  return `${fontWeight} ${fontSize}px ${AVATAR_FONT_FAMILY}`
 }
 
 function hasAvatarText(text: string): boolean {

@@ -38,7 +38,6 @@ function initialPaletteTab(controls: AvatarControls): PaletteTab {
 
 function textPlaceholderForMode(mode: AvatarMode): string {
   if (mode === 'oncall') return '输入分级，如 P0、P1、P2'
-  if (mode === 'tenant') return '输入租户或部门名称'
   return '输入群名'
 }
 
@@ -164,8 +163,7 @@ export function AvatarControlsPanel({
       const targetStyle = patch.style ?? controls.style
       const fallbackEnd = lastCustomEndColorRef.current ?? AVATAR_STYLES[targetStyle].stops[1].srgb
       const wantsSingleCustom =
-        nextMode === 'outline' ||
-        ((nextMode === 'fill' || nextMode === 'tenant') && controls.solidFill)
+        nextMode === 'outline' || (nextMode === 'fill' && controls.solidFill)
 
       if (wantsSingleCustom && controls.customColors.length > 1) {
         lastCustomEndColorRef.current = controls.customColors[1]
@@ -216,8 +214,7 @@ export function AvatarControlsPanel({
     if (nextTab === 'custom') {
       if (controls.customColors.length === 0) {
         const single =
-          controls.mode === 'outline' ||
-          ((controls.mode === 'fill' || controls.mode === 'tenant') && controls.solidFill)
+          controls.mode === 'outline' || (controls.mode === 'fill' && controls.solidFill)
         patchControls({
           customColors: single
             ? [activePreset.solid]
@@ -242,8 +239,7 @@ export function AvatarControlsPanel({
     if (!hex) return
 
     const single =
-      controls.mode === 'outline' ||
-      ((controls.mode === 'fill' || controls.mode === 'tenant') && controls.solidFill)
+      controls.mode === 'outline' || (controls.mode === 'fill' && controls.solidFill)
 
     if (single) {
       patchControls({ customColors: [hex] })
@@ -335,7 +331,6 @@ export function AvatarControlsPanel({
           previewGradient={previewGradient}
           previewSolid={previewSolid}
           useSolidFill={controls.solidFill || controls.customColors.length === 1}
-          tenantRounded={controls.tenantRounded}
           onModeChange={handleModeChange}
         />
       </div>
@@ -357,7 +352,6 @@ export function AvatarControlsPanel({
           tab={effectiveTab}
           customColors={controls.customColors}
           solidFill={controls.solidFill}
-          tenantRounded={controls.tenantRounded}
           onTabChange={handleTabChange}
           onStyleSelect={handleStyleSelect}
           onCustomColorChange={handleCustomColorChange}
