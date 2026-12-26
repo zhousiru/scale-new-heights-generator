@@ -44,8 +44,7 @@ describe('searchParams', () => {
       flash: true,
       flashStops: 1,
       peak: false,
-      autoWrap: false,
-      autoFlat: false,
+      compressPunctuation: false,
       iconTilt: false,
       envelope: {
         ...DEFAULT_STICKER_CONTROLS.envelope,
@@ -63,17 +62,14 @@ describe('searchParams', () => {
     expect(searchToControls({})).toEqual(DEFAULT_STICKER_CONTROLS)
   })
 
-  it('serializes and restores autoWrap (aw) and autoFlat (af) overrides', () => {
-    expect(controlsToSearch({ ...DEFAULT_STICKER_CONTROLS, autoWrap: false })).toEqual({ aw: '0' })
-    expect(controlsToSearch({ ...DEFAULT_STICKER_CONTROLS, autoFlat: false })).toEqual({ af: '0' })
-    expect(searchToControls({ aw: '0', af: '0' })).toMatchObject({
-      autoWrap: false,
-      autoFlat: false,
+  it('serializes and restores compressPunctuation (cp) overrides', () => {
+    expect(controlsToSearch({ ...DEFAULT_STICKER_CONTROLS, compressPunctuation: true })).toEqual({})
+    expect(controlsToSearch({ ...DEFAULT_STICKER_CONTROLS, compressPunctuation: false })).toEqual({
+      cp: '0',
     })
-    expect(searchToControls({ aw: '1', af: '1' })).toMatchObject({
-      autoWrap: true,
-      autoFlat: true,
-    })
+    expect(searchToControls({ cp: '0' })).toMatchObject({ compressPunctuation: false })
+    expect(searchToControls({ cp: '1' })).toMatchObject({ compressPunctuation: true })
+    expect(searchToControls({})).toMatchObject({ compressPunctuation: true })
   })
 
   it('按风味选择默认区域，分享链接可覆盖合并渐变', () => {

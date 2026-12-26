@@ -82,10 +82,8 @@ export interface StickerControls {
   alternatingOffset: number
   /** 高峰模式：开启时词以错位高度攀登，关闭时对齐平铺 */
   peak: boolean
-  /** 智能换行：文本过长时自动折行成近似正方形布局 */
-  autoWrap: boolean
-  /** 多行平铺：多行排版时自动关闭文字上下浮动，避免行间垂直碰撞 */
-  autoFlat: boolean
+  /** 标点挤压：开启时按实际墨迹边界光学压缩全角中文标点的多余留白 */
+  compressPunctuation: boolean
   /** 文本倾斜：开启时应用字面固有的旋转/斜切；关闭时字形直立（仅保留缩放） */
   tilt: boolean
   /** 图标倾斜：开启时前缀图标跟随字面旋转/斜切 */
@@ -114,8 +112,7 @@ export const DEFAULT_STICKER_CONTROLS: StickerControls = {
   lineHeight: 1,
   alternatingOffset: 16,
   peak: true,
-  autoWrap: true,
-  autoFlat: true,
+  compressPunctuation: true,
   tilt: true,
   iconTilt: true,
   mergeGradient: STICKER_DEFAULT_MERGE_GRADIENT.snh,
@@ -192,14 +189,10 @@ export function normalizeStickerControls(value: unknown): StickerControls {
       typeof input.peak === 'boolean'
         ? input.peak
         : DEFAULT_STICKER_CONTROLS.peak,
-    autoWrap:
-      typeof input.autoWrap === 'boolean'
-        ? input.autoWrap
-        : DEFAULT_STICKER_CONTROLS.autoWrap,
-    autoFlat:
-      typeof input.autoFlat === 'boolean'
-        ? input.autoFlat
-        : DEFAULT_STICKER_CONTROLS.autoFlat,
+    compressPunctuation:
+      typeof input.compressPunctuation === 'boolean'
+        ? input.compressPunctuation
+        : DEFAULT_STICKER_CONTROLS.compressPunctuation,
     tilt:
       typeof input.tilt === 'boolean'
         ? input.tilt

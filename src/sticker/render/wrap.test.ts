@@ -202,14 +202,22 @@ describe('wrapStickerText', () => {
     ])
   })
 
-  it('uses optical CJK punctuation compression when measuring line widths', () => {
+  it('uses optical CJK punctuation compression by default and respects compressPunctuation: false', () => {
     const opticalOptions = {
       ...baseOptions,
       measureGlyph: createFullwidthPunctMeasure(),
     }
     // “高峰”不常有！（8 字素，其中 3 个全角标点经光学挤压后总宽 < 6.5em，保持单行）
     expect(wrapStickerText('“高峰”不常有！', opticalOptions)).toEqual(['“高峰”不常有！'])
-    // 同样文本若标点未压缩（满宽 mock）则超过 6.5em 触发折行。
+    expect(formatStickerLines('“高峰”不常有！', opticalOptions)).toEqual(['“高峰”不常有！'])
+    // 关闭标点挤压后按原始全角步进测量，超过 6.5em 触发折行。
+    expect(
+      wrapStickerText('“高峰”不常有！', { ...opticalOptions, compressPunctuation: false }).length,
+    ).toBeGreaterThan(1)
+    expect(
+      formatStickerLines('“高峰”不常有！', { ...opticalOptions, compressPunctuation: false }).length,
+    ).toBeGreaterThan(1)
+    // 同样文本若标点未压缩（满宽 mock）也超过 6.5em 触发折行。
     expect(wrapStickerText('“高峰”不常有！', baseOptions).length).toBeGreaterThan(1)
   })
 

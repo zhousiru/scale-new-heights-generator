@@ -8,6 +8,7 @@ import {
 } from './node'
 import { normalizeStickerControls, type StickerFlavor } from './config/defaults'
 import { renderSticker } from './render/sticker'
+import { formatStickerText } from './render/wrap'
 import type { RenderIcon, RenderResult } from './render/types'
 import { stickerFontDescriptor } from './render/font'
 
@@ -149,49 +150,56 @@ it('renders 300 characters on multiple lines without allocating giant canvases',
   expect(Math.max(...sizes.map(([width, height]) => width * height))).toBeLessThan(12_000_000)
 })
 
-it('auto-wraps long single-line text into a near-square PNG unless autoWrap is disabled', async () => {
+it('renders long single-line text WYSIWYG on one line, and wraps into a near-square PNG when formatted with formatStickerText', async () => {
   const longText = '今天天气真不错我们一起去吃火锅吧'
-  const wrapped = pngSize(await renderStickerToBuffer(longText, { loadIcon: false }))
-  const unwrapped = pngSize(
-    await renderStickerToBuffer({ text: longText, autoWrap: false }, { loadIcon: false }),
+  const unwrapped = pngSize(await renderStickerToBuffer(longText, { loadIcon: false }))
+  const formattedText = formatStickerText(longText, {
+    fontSize: 220,
+    letterSpacing: -8,
+    lineHeight: 1,
+    measureGlyph: (_grapheme, fontSize) => ({
+      advanceWidth: fontSize,
+      left: 0,
+      right: fontSize,
+      ascent: fontSize * 0.8,
+      descent: fontSize * 0.2,
+    }),
+  })
+  const wrapped = pngSize(
+    await renderStickerToBuffer({ text: formattedText, peak: false }, { loadIcon: false }),
   )
 
   const wrappedAspect = wrapped.width / wrapped.height
   const unwrappedAspect = unwrapped.width / unwrapped.height
 
+  expect(unwrappedAspect).toBeGreaterThan(5)
   expect(wrappedAspect).toBeGreaterThan(0.7)
   expect(wrappedAspect).toBeLessThan(1.5)
-  expect(unwrappedAspect).toBeGreaterThan(5)
   expect(wrapped.height).toBeGreaterThan(unwrapped.height * 2)
 })
 
-it('respects explicit newlines in Node rendering without implicit re-wrapping', async () => {
-  const twoLongLines = '今天天气真不错我们一起去吃火锅吧\n顺便再买两杯奶茶回来大家一起喝'
-  const withAutoWrap = pngSize(
-    await renderStickerToBuffer({ text: twoLongLines, autoWrap: true }, { loadIcon: false }),
+it.each(['snh', 'bs'] as const)('%s compresses CJK punctuation optically by default and widens when compressPunctuation is false', async (flavor) => {
+  const compressed = await renderStickerToBuffer(
+    { text: '甲。“乙”《丙》', flavor, icon: '', peak: false, compressPunctuation: true },
+    { loadIcon: false },
   )
-  const withoutAutoWrap = pngSize(
-    await renderStickerToBuffer({ text: twoLongLines, autoWrap: false }, { loadIcon: false }),
-  )
-
-  expect(withAutoWrap).toEqual(withoutAutoWrap)
-})
-
-it.each(['snh', 'bs'] as const)('%s renders CJK punctuation like 。 and 《》 visibly with optical compression', async (flavor) => {
-  const buffer = await renderStickerToBuffer(
-    { text: '甲。“乙”《丙》', flavor, icon: '', autoWrap: false, peak: false },
+  const uncompressed = await renderStickerToBuffer(
+    { text: '甲。“乙”《丙》', flavor, icon: '', peak: false, compressPunctuation: false },
     { loadIcon: false },
   )
   const plain = await renderStickerToBuffer(
-    { text: '甲乙丙', flavor, icon: '', autoWrap: false, peak: false },
+    { text: '甲乙丙', flavor, icon: '', peak: false },
     { loadIcon: false },
   )
-  const punctSize = pngSize(buffer)
+  const compressedSize = pngSize(compressed)
+  const uncompressedSize = pngSize(uncompressed)
   const plainSize = pngSize(plain)
 
-  // 含 5 个全角标点时宽度明显大于 3 汉字，但光学挤压后远小于 8 个全角汉字宽度。
-  expect(punctSize.width).toBeGreaterThan(plainSize.width * 1.4)
-  expect(punctSize.width).toBeLessThan(plainSize.width * 2.3)
+  // 默认标点挤压：含 5 个全角标点时宽度明显大于 3 汉字，但远小于 8 个全角汉字宽度。
+  expect(compressedSize.width).toBeGreaterThan(plainSize.width * 1.4)
+  expect(compressedSize.width).toBeLessThan(plainSize.width * 2.3)
+  // 关闭标点挤压后保留原始全角留白，输出明显更宽。
+  expect(uncompressedSize.width).toBeGreaterThan(compressedSize.width * 1.12)
 })
 
 let icon: RenderIcon

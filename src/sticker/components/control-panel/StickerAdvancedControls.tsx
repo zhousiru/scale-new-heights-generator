@@ -29,8 +29,7 @@ export function StickerAdvancedControls({
     controls.iconTilt !== defaults.iconTilt ||
     controls.tilt !== defaults.tilt ||
     controls.peak !== defaults.peak ||
-    controls.autoWrap !== defaults.autoWrap ||
-    controls.autoFlat !== defaults.autoFlat ||
+    controls.compressPunctuation !== defaults.compressPunctuation ||
     controls.flash !== defaults.flash ||
     controls.flashStops !== defaults.flashStops ||
     controls.antialiasScale !== defaults.antialiasScale ||
@@ -48,16 +47,14 @@ export function StickerAdvancedControls({
             controls.tilt !== DEFAULT_STICKER_CONTROLS.tilt ||
             controls.peak !== DEFAULT_STICKER_CONTROLS.peak ||
             controls.mergeGradient !== defaultMergeGradient ||
-            controls.autoWrap !== DEFAULT_STICKER_CONTROLS.autoWrap ||
-            controls.autoFlat !== DEFAULT_STICKER_CONTROLS.autoFlat
+            controls.compressPunctuation !== DEFAULT_STICKER_CONTROLS.compressPunctuation
           }
           onReset={() => {
             updateControl('iconTilt', DEFAULT_STICKER_CONTROLS.iconTilt)
             updateControl('tilt', DEFAULT_STICKER_CONTROLS.tilt)
             updateControl('peak', DEFAULT_STICKER_CONTROLS.peak)
             updateControl('mergeGradient', defaultMergeGradient)
-            updateControl('autoWrap', DEFAULT_STICKER_CONTROLS.autoWrap)
-            updateControl('autoFlat', DEFAULT_STICKER_CONTROLS.autoFlat)
+            updateControl('compressPunctuation', DEFAULT_STICKER_CONTROLS.compressPunctuation)
           }}
         >
           变换
@@ -113,29 +110,13 @@ export function StickerAdvancedControls({
           <Button
             variant="secondary"
             size="sm"
-            active={controls.autoWrap}
+            active={controls.compressPunctuation}
             type="button"
-            aria-pressed={controls.autoWrap}
-            title="智能换行（文本过长时自动折行为近似正方形）"
-            onClick={() => updateControl('autoWrap', !controls.autoWrap)}
+            aria-pressed={controls.compressPunctuation}
+            title="标点挤压（开启时按实际墨迹光学压缩全角中文标点的多余留白）"
+            onClick={() => updateControl('compressPunctuation', !controls.compressPunctuation)}
           >
-            {controls.autoWrap ? '智能换行' : '手动换行'}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            active={controls.autoFlat}
-            disabled={!controls.peak}
-            type="button"
-            aria-pressed={controls.autoFlat}
-            title={
-              controls.peak
-                ? '多行平铺（开启错位攀登时，换行后自动关闭文字上下浮动；关闭则多行保留错位）'
-                : '多行平铺（仅在开启「错位攀登」时生效）'
-            }
-            onClick={() => updateControl('autoFlat', !controls.autoFlat)}
-          >
-            {controls.autoFlat ? '多行平铺' : '多行错位'}
+            标点挤压
           </Button>
         </div>
       </div>

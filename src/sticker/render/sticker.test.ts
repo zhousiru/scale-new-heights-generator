@@ -277,62 +277,40 @@ describe('createStickerLayout', () => {
     expect(Math.abs(longCenter - shortCenter)).toBeLessThan(1)
   })
 
-  it('preserves single-line layout and vertical jitter for short text with autoWrap + autoFlat', () => {
-    const layout = createStickerLayout('高峰不常有', {
+  it('renders WYSIWYG lines without implicit auto-wrap and honors alternatingOffset directly', () => {
+    const longText = '今天天气真不错我们一起去吃火锅吧'
+    const singleLine = createStickerLayout(longText, {
       fontSize: 220,
       letterSpacing: -8,
       lineHeight: 1,
       alternatingOffset: 16,
-      autoWrap: true,
-      autoFlat: true,
       measureGlyph,
     })
 
-    expect(layout.lines).toEqual(['高峰不常有'])
-    expect(layout.placements.map((p) => p.baselineY)).toEqual([-16, 16, -16, 16, -16])
-  })
+    expect(singleLine.lines).toEqual([longText])
+    expect(singleLine.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
 
-  it('auto-wraps long text into near-square lines and disables vertical jitter', () => {
-    const text = '今天天气真不错我们一起去吃火锅吧'
-    const layout = createStickerLayout(text, {
-      fontSize: 220,
-      letterSpacing: -8,
+    const flatMulti = createStickerLayout('怎么衡量\n变蠢7.4%', {
+      fontSize: 200,
+      letterSpacing: 0,
+      lineHeight: 1,
+      alternatingOffset: 0,
+      measureGlyph,
+    })
+    expect(flatMulti.lines).toEqual(['怎么衡量', '变蠢7.4%'])
+    expect(Array.from(new Set(flatMulti.placements.map((p) => p.baselineY)))).toEqual([0, 200])
+
+    const bouncedMulti = createStickerLayout('怎么衡量\n变蠢7.4%', {
+      fontSize: 200,
+      letterSpacing: 0,
       lineHeight: 1,
       alternatingOffset: 16,
-      autoWrap: true,
-      autoFlat: true,
       measureGlyph,
     })
-
-    expect(layout.lines).toEqual(['今天天气', '真不错我们', '一起去吃', '火锅吧'])
-    const width = layout.bounds.maxX - layout.bounds.minX
-    const height = layout.bounds.maxY - layout.bounds.minY
-    const aspect = width / height
-    expect(aspect).toBeGreaterThan(0.75)
-    expect(aspect).toBeLessThan(1.45)
-
-    // 每行内字符基线对齐（无上下 ±16 抖动），行距严格等于 fontSize * lineHeight。
-    const distinctBaselines = Array.from(new Set(layout.placements.map((p) => p.baselineY)))
-    expect(distinctBaselines).toEqual([0, 220, 440, 660])
+    expect(bouncedMulti.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
   })
 
-  it('respects explicit newlines even for long paragraphs when autoWrap is enabled', () => {
-    const line1 = '今天天气真不错我们一起去吃火锅吧'
-    const line2 = '顺便再买两杯奶茶回来大家一起喝'
-    const layout = createStickerLayout(`${line1}\n${line2}`, {
-      fontSize: 220,
-      letterSpacing: -8,
-      lineHeight: 1,
-      alternatingOffset: 16,
-      autoWrap: true,
-      autoFlat: true,
-      measureGlyph,
-    })
-
-    expect(layout.lines).toEqual([line1, line2])
-  })
-
-  it('optically compresses fullwidth CJK punctuation without colliding glyph ink bounds', () => {
+  it('optically compresses fullwidth CJK punctuation when compressPunctuation is enabled and keeps raw advances when disabled', () => {
     const measureWithFullwidthPunct = (grapheme: string, fontSize: number): GlyphMeasurement => {
       if (/^[，。、！？：；）】》」』”’]$/u.test(grapheme)) {
         return {
@@ -361,79 +339,38 @@ describe('createStickerLayout', () => {
       }
     }
 
-    const layout = createStickerLayout('甲。“乙”（丙），丁！', {
+    const compressed = createStickerLayout('甲。“乙”（丙），丁！', {
       fontSize: 220,
       letterSpacing: -8,
       alternatingOffset: 0,
-      autoWrap: false,
+      compressPunctuation: true,
+      measureGlyph: measureWithFullwidthPunct,
+    })
+    const uncompressed = createStickerLayout('甲。“乙”（丙），丁！', {
+      fontSize: 220,
+      letterSpacing: -8,
+      alternatingOffset: 0,
+      compressPunctuation: false,
       measureGlyph: measureWithFullwidthPunct,
     })
 
+    const compressedWidth = compressed.bounds.maxX - compressed.bounds.minX
+    const uncompressedWidth = uncompressed.bounds.maxX - uncompressed.bounds.minX
+
     // 11 个全角字符未挤压时宽度接近 11 * 212 ≈ 2332；光学挤压后显著收紧。
-    const width = layout.bounds.maxX - layout.bounds.minX
-    expect(width).toBeLessThan(1850)
+    expect(compressedWidth).toBeLessThan(1850)
+    expect(uncompressedWidth).toBeGreaterThan(2150)
+    expect(compressedWidth).toBeLessThan(uncompressedWidth - 350)
+
+    // 关闭标点挤压时每个字形保留原始全角 advanceWidth。
+    expect(uncompressed.placements.every((p) => p.advanceWidth === 220)).toBe(true)
 
     // 相邻字形墨迹左缘与前字墨迹右缘互不重叠。
-    for (let i = 1; i < layout.placements.length; i += 1) {
-      expect(layout.placements[i].bounds.minX).toBeGreaterThan(
-        layout.placements[i - 1].bounds.maxX,
+    for (let i = 1; i < compressed.placements.length; i += 1) {
+      expect(compressed.placements[i].bounds.minX).toBeGreaterThan(
+        compressed.placements[i - 1].bounds.maxX,
       )
     }
-  })
-
-  it('auto-disables vertical jitter for manual multi-line text when autoFlat is enabled', () => {
-    const flat = createStickerLayout('怎么衡量\n变蠢7.4%', {
-      fontSize: 200,
-      letterSpacing: 0,
-      lineHeight: 1,
-      alternatingOffset: 16,
-      autoWrap: true,
-      autoFlat: true,
-      measureGlyph,
-    })
-    expect(Array.from(new Set(flat.placements.map((p) => p.baselineY)))).toEqual([0, 200])
-
-    // 显式关闭 autoFlat 后，多行文本恢复错位攀登。
-    const peaked = createStickerLayout('怎么衡量\n变蠢7.4%', {
-      fontSize: 200,
-      letterSpacing: 0,
-      lineHeight: 1,
-      alternatingOffset: 16,
-      autoWrap: true,
-      autoFlat: false,
-      measureGlyph,
-    })
-    expect(peaked.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
-  })
-
-  it('keeps long text on a single line with vertical jitter when autoWrap is disabled', () => {
-    const text = '今天天气真不错我们一起去吃火锅吧'
-    const layout = createStickerLayout(text, {
-      fontSize: 220,
-      letterSpacing: -8,
-      lineHeight: 1,
-      alternatingOffset: 16,
-      autoWrap: false,
-      autoFlat: true,
-      measureGlyph,
-    })
-
-    expect(layout.lines).toEqual([text])
-    expect(layout.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
-  })
-
-  it('keeps single-line vertical jitter when trailing lines are whitespace-only', () => {
-    const layout = createStickerLayout('高峰不常有\n ', {
-      fontSize: 220,
-      letterSpacing: -8,
-      lineHeight: 1,
-      alternatingOffset: 16,
-      autoWrap: true,
-      autoFlat: true,
-      measureGlyph,
-    })
-
-    expect(layout.placements.map((p) => p.baselineY)).toEqual([-16, 16, -16, 16, -16])
   })
 
   it('anchors the prefix icon to the first line left edge when line 1 is narrower', () => {

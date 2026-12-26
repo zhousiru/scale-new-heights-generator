@@ -2,7 +2,6 @@ import { splitGraphemes } from '../../shared/render/input'
 import type { StickerFlavor } from '../config/defaults'
 import { classifyGrapheme, type GraphemeKind } from './characters'
 import { resolvePunctuationMetrics } from './punctuation'
-import { wrapStickerText } from './wrap'
 import {
   IDENTITY_GLYPH_TRANSFORM,
   type Bounds,
@@ -60,10 +59,8 @@ export function createStickerLayout(
     lineHeight?: number
     flavor?: StickerFlavor
     glyphTransform?: GlyphTransform
-    /** 开启后将过长文本自动折行为近似正方形多行 */
-    autoWrap?: boolean
-    /** 开启后多行排版自动关闭字符上下浮动 */
-    autoFlat?: boolean
+    /** 开启后按实际墨迹光学压缩全角中式标点留白，默认开启 */
+    compressPunctuation?: boolean
     measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement
   },
 ): StickerLayout {
@@ -71,22 +68,13 @@ export function createStickerLayout(
   // 垂直斜切参与字形边界测量，让居中/裁剪把倾斜后的外扩纳入考量。
   const verticalSkewDeg = glyphTransform.skewDeg[1]
   const lineHeight = options.lineHeight ?? 1.1
-  const lines = options.autoWrap
-    ? wrapStickerText(text, {
-        fontSize: options.fontSize,
-        letterSpacing: options.letterSpacing,
-        lineHeight,
-        measureGlyph: options.measureGlyph,
-      })
-    : text.split(/\r\n|\r|\n/)
-  const nonEmptyLineCount = lines.filter((line) => line.trim().length > 0).length
-  const effectiveAlternatingOffset =
-    options.autoFlat && nonEmptyLineCount > 1 ? 0 : options.alternatingOffset
+  const compressPunctuation = options.compressPunctuation ?? true
+  const lines = text.split(/\r\n|\r|\n/)
   const lineSpacing = options.fontSize * lineHeight
   const laidLines = lines.map((line) =>
     layoutLine(line, {
       ...options,
-      alternatingOffset: effectiveAlternatingOffset,
+      compressPunctuation,
       verticalSkewDeg,
     }),
   )
@@ -145,6 +133,7 @@ function layoutLine(
     verticalSkewDeg: number
     alternatingOffset: number
     letterSpacing: number
+    compressPunctuation: boolean
     measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement
   },
 ): { placements: GlyphPlacement[]; bounds: Bounds | null } {
@@ -190,13 +179,15 @@ function layoutLine(
     }
 
     const measurement = options.measureGlyph(grapheme, options.fontSize)
-    const optical = resolvePunctuationMetrics(
-      grapheme,
-      measurement,
-      options.fontSize,
-      graphemes[index - 1],
-      graphemes[index + 1],
-    )
+    const optical = options.compressPunctuation
+      ? resolvePunctuationMetrics(
+          grapheme,
+          measurement,
+          options.fontSize,
+          graphemes[index - 1],
+          graphemes[index + 1],
+        )
+      : { offsetX: 0, advanceWidth: Math.max(0, measurement.advanceWidth) }
     const canSkew = !isEmojiGrapheme(grapheme)
     const drawX = cursorX + optical.offsetX
     // 字母相对所属单元起点的水平偏移；CJK/Emoji 自成一个单元恒为 0。

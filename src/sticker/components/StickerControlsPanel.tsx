@@ -26,8 +26,6 @@ interface FormatUndoSnapshot {
   text: string
   appliedText: string
   peak: boolean
-  autoFlat: boolean
-  autoWrap: boolean
 }
 
 let uiMeasureContext: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null
@@ -108,7 +106,8 @@ export function StickerControlsPanel({
     const resize = () => {
       if (!active) return
       textarea.style.height = 'auto'
-      textarea.style.height = `${textarea.scrollHeight}px`
+      const borderY = textarea.offsetHeight - textarea.clientHeight
+      textarea.style.height = `${textarea.scrollHeight + borderY}px`
     }
     resize()
     void ensureStickerUiFontLoaded(controls.flavor, controls.text)
@@ -135,6 +134,7 @@ export function StickerControlsPanel({
       fontSize: current.fontSize,
       letterSpacing: current.letterSpacing,
       lineHeight: current.lineHeight,
+      compressPunctuation: current.compressPunctuation,
       measureGlyph: (grapheme, fontSize) => {
         let measurement = measurements.get(grapheme)
         if (!measurement) {
@@ -148,13 +148,8 @@ export function StickerControlsPanel({
     const formattedText = lines.join('\n')
     const nonEmptyLineCount = lines.filter((line) => line.trim().length > 0).length
     const nextPeak = nonEmptyLineCount > 1 ? false : current.peak
-    const nextAutoFlat = nonEmptyLineCount > 1 ? true : current.autoFlat
 
-    if (
-      formattedText === current.text &&
-      nextPeak === current.peak &&
-      nextAutoFlat === current.autoFlat
-    ) {
+    if (formattedText === current.text && nextPeak === current.peak) {
       return
     }
 
@@ -162,12 +157,9 @@ export function StickerControlsPanel({
       text: current.text,
       appliedText: formattedText,
       peak: current.peak,
-      autoFlat: current.autoFlat,
-      autoWrap: current.autoWrap,
     })
     updateControl('text', formattedText)
     if (nextPeak !== current.peak) updateControl('peak', nextPeak)
-    if (nextAutoFlat !== current.autoFlat) updateControl('autoFlat', nextAutoFlat)
   }
 
   const handleUndoFormat = () => {
@@ -175,8 +167,6 @@ export function StickerControlsPanel({
     formatRequestIdRef.current += 1
     updateControl('text', activeFormatUndo.text)
     updateControl('peak', activeFormatUndo.peak)
-    updateControl('autoFlat', activeFormatUndo.autoFlat)
-    updateControl('autoWrap', activeFormatUndo.autoWrap)
     setFormatUndo(null)
   }
 
@@ -203,7 +193,7 @@ export function StickerControlsPanel({
           style={{ fontFamily: stickerUiFontFamily(controls.flavor) }}
           value={controls.text}
           placeholder="输入文本，回车换行"
-          rows={2}
+          rows={1}
           onChange={(e) => {
             formatRequestIdRef.current += 1
             if (formatUndo) setFormatUndo(null)

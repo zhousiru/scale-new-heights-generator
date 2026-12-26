@@ -31,6 +31,8 @@ export interface WrapStickerTextOptions {
   letterSpacing: number
   lineHeight: number
   measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement
+  /** 是否启用全角中式标点光学挤压（默认 true），与 layout.ts 保持一致 */
+  compressPunctuation?: boolean
   /**
    * 显式强制重新排版（供「一键排版」按钮调用）：
    * 会先合并手动换行，再按分词与实际字宽重新折行。
@@ -97,6 +99,7 @@ export function wrapStickerText(text: string, options: WrapStickerTextOptions): 
   const fontSize = Math.max(1, options.fontSize)
   const lineSpacing = Math.max(1, fontSize * options.lineHeight)
   const singleLineThreshold = fontSize * SINGLE_LINE_MAX_WIDTH_RATIO
+  const compressPunctuation = options.compressPunctuation ?? true
 
   if (options.forceRewrap) {
     const flattened = flattenStickerParagraphs(paragraphs)
@@ -110,6 +113,7 @@ export function wrapStickerText(text: string, options: WrapStickerTextOptions): 
       lineSpacing,
       options.measureGlyph,
       singleLineThreshold,
+      compressPunctuation,
     )
     if (prepared.items.length === 0 || prepared.rawWidth <= singleLineThreshold) {
       return [flattened]
@@ -141,6 +145,7 @@ export function wrapStickerText(text: string, options: WrapStickerTextOptions): 
     lineSpacing,
     options.measureGlyph,
     singleLineThreshold,
+    compressPunctuation,
   )
 
   if (prepared.items.length === 0 || prepared.rawWidth <= singleLineThreshold) {
@@ -238,6 +243,7 @@ function prepareParagraph(
   lineSpacing: number,
   measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement,
   singleLineThreshold: number,
+  compressPunctuation: boolean,
 ): PreparedParagraph {
   const graphemes = splitGraphemes(rawText)
   if (graphemes.length === 0) {
@@ -246,6 +252,9 @@ function prepareParagraph(
 
   const advances = graphemes.map((grapheme, index) => {
     const measurement = measureGlyph(grapheme, fontSize)
+    if (!compressPunctuation) {
+      return Math.max(0, measurement.advanceWidth)
+    }
     return resolvePunctuationMetrics(
       grapheme,
       measurement,
