@@ -6,10 +6,12 @@ import {
   isEmojiGrapheme,
   measureSkewedGlyphBounds,
 } from './layout'
-import { fontSpec, stickerFontDescriptor, usesFeatureFont } from './font'
+import { fontSpec, stickerFontDescriptor, usesFeatureFont, usesFeatureFontForRendering } from './font'
 import { findOpaqueBounds } from './canvas'
+import { computeIconBox } from './glyphs'
+import { createFullwidthPunctMeasure } from './glyphMeasureFixtures'
 import { splitGraphemes } from '../../shared/render/input'
-import type { GlyphMeasurement } from './types'
+import { IDENTITY_GLYPH_TRANSFORM, type GlyphMeasurement } from './types'
 
 function createMeasurement(width: number, fontSize: number): GlyphMeasurement {
   return {
@@ -38,10 +40,11 @@ describe('sticker font selection', () => {
     }
   })
 
-  it.each(['snh', 'bs'] as const)('uses the %s feature font for Chinese, Latin and digits without surrounding text', (flavor) => {
+  it.each(['snh', 'bs'] as const)('uses the %s feature font for Chinese, Latin, digits and CJK punctuation', (flavor) => {
     const { family } = stickerFontDescriptor(flavor)
-    for (const grapheme of ['高', '〇', 'A', '1']) {
+    for (const grapheme of ['高', '〇', 'A', '1', '。', '，', '“', '（']) {
       expect(fontSpec(flavor, 128, grapheme)).toMatch(`bold 128px "${family}",`)
+      expect(usesFeatureFontForRendering(grapheme)).toBe(true)
     }
     expect(fontSpec(flavor, 128, '🙂')).not.toContain(`"${family}"`)
   })
@@ -273,6 +276,100 @@ describe('createStickerLayout', () => {
       2
 
     expect(Math.abs(longCenter - shortCenter)).toBeLessThan(1)
+  })
+
+  it('renders WYSIWYG lines without implicit auto-wrap and honors alternatingOffset directly', () => {
+    const longText = '今天天气真不错我们一起去吃火锅吧'
+    const singleLine = createStickerLayout(longText, {
+      fontSize: 220,
+      letterSpacing: -8,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      measureGlyph,
+    })
+
+    expect(singleLine.lines).toEqual([longText])
+    expect(singleLine.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
+
+    const flatMulti = createStickerLayout('怎么衡量\n变蠢7.4%', {
+      fontSize: 200,
+      letterSpacing: 0,
+      lineHeight: 1,
+      alternatingOffset: 0,
+      measureGlyph,
+    })
+    expect(flatMulti.lines).toEqual(['怎么衡量', '变蠢7.4%'])
+    expect(Array.from(new Set(flatMulti.placements.map((p) => p.baselineY)))).toEqual([0, 200])
+
+    const bouncedMulti = createStickerLayout('怎么衡量\n变蠢7.4%', {
+      fontSize: 200,
+      letterSpacing: 0,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      measureGlyph,
+    })
+    expect(bouncedMulti.placements.slice(0, 4).map((p) => p.baselineY)).toEqual([-16, 16, -16, 16])
+  })
+
+  it('optically compresses fullwidth CJK punctuation when compressPunctuation is enabled and keeps raw advances when disabled', () => {
+    const measureWithFullwidthPunct = createFullwidthPunctMeasure((_grapheme, fontSize) => ({
+      advanceWidth: fontSize,
+      left: -fontSize * 0.04,
+      right: fontSize * 0.96,
+      ascent: fontSize * 0.78,
+      descent: fontSize * 0.12,
+    }))
+
+    const compressed = createStickerLayout('甲。“乙”（丙），丁！', {
+      fontSize: 220,
+      letterSpacing: -8,
+      alternatingOffset: 0,
+      compressPunctuation: true,
+      measureGlyph: measureWithFullwidthPunct,
+    })
+    const uncompressed = createStickerLayout('甲。“乙”（丙），丁！', {
+      fontSize: 220,
+      letterSpacing: -8,
+      alternatingOffset: 0,
+      compressPunctuation: false,
+      measureGlyph: measureWithFullwidthPunct,
+    })
+
+    const compressedWidth = compressed.bounds.maxX - compressed.bounds.minX
+    const uncompressedWidth = uncompressed.bounds.maxX - uncompressed.bounds.minX
+
+    // 11 个全角字符未挤压时宽度接近 11 * 212 ≈ 2332；光学挤压后显著收紧。
+    expect(compressedWidth).toBeLessThan(1850)
+    expect(uncompressedWidth).toBeGreaterThan(2150)
+    expect(compressedWidth).toBeLessThan(uncompressedWidth - 350)
+
+    // 关闭标点挤压时每个字形保留原始全角 advanceWidth。
+    expect(uncompressed.placements.every((p) => p.advanceWidth === 220)).toBe(true)
+
+    // 相邻字形墨迹左缘与前字墨迹右缘互不重叠。
+    for (let i = 1; i < compressed.placements.length; i += 1) {
+      expect(compressed.placements[i].bounds.minX).toBeGreaterThan(
+        compressed.placements[i - 1].bounds.maxX,
+      )
+    }
+  })
+
+  it('anchors the prefix icon to the first line left edge when line 1 is narrower', () => {
+    const layout = createStickerLayout('高峰\n高峰不常有', {
+      fontSize: 200,
+      letterSpacing: 0,
+      lineHeight: 1,
+      alternatingOffset: 0,
+      measureGlyph,
+    })
+
+    const fakeIcon = { width: 64, height: 64 } as ImageBitmap
+    const iconBox = computeIconBox(fakeIcon, layout, 200, IDENTITY_GLYPH_TRANSFORM)
+    const firstGlyph = layout.placements[0]
+
+    // 第一行更短居中时，图标应紧贴第一行左边缘（gap = 200 * 0.18 = 36），而非漂浮在第二行左侧。
+    expect(firstGlyph.bounds.minX).toBeGreaterThan(layout.bounds.minX + 100)
+    expect(firstGlyph.bounds.minX - iconBox.maxX).toBeCloseTo(200 * 0.18, 5)
   })
 })
 

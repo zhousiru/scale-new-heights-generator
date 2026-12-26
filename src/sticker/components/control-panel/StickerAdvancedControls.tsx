@@ -29,6 +29,7 @@ export function StickerAdvancedControls({
     controls.iconTilt !== defaults.iconTilt ||
     controls.tilt !== defaults.tilt ||
     controls.peak !== defaults.peak ||
+    controls.compressPunctuation !== defaults.compressPunctuation ||
     controls.flash !== defaults.flash ||
     controls.flashStops !== defaults.flashStops ||
     controls.antialiasScale !== defaults.antialiasScale ||
@@ -45,13 +46,15 @@ export function StickerAdvancedControls({
             controls.iconTilt !== DEFAULT_STICKER_CONTROLS.iconTilt ||
             controls.tilt !== DEFAULT_STICKER_CONTROLS.tilt ||
             controls.peak !== DEFAULT_STICKER_CONTROLS.peak ||
-            controls.mergeGradient !== defaultMergeGradient
+            controls.mergeGradient !== defaultMergeGradient ||
+            controls.compressPunctuation !== DEFAULT_STICKER_CONTROLS.compressPunctuation
           }
           onReset={() => {
             updateControl('iconTilt', DEFAULT_STICKER_CONTROLS.iconTilt)
             updateControl('tilt', DEFAULT_STICKER_CONTROLS.tilt)
             updateControl('peak', DEFAULT_STICKER_CONTROLS.peak)
             updateControl('mergeGradient', defaultMergeGradient)
+            updateControl('compressPunctuation', DEFAULT_STICKER_CONTROLS.compressPunctuation)
           }}
         >
           变换
@@ -103,6 +106,17 @@ export function StickerAdvancedControls({
             onClick={() => updateControl('mergeGradient', !controls.mergeGradient)}
           >
             合并渐变
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            active={controls.compressPunctuation}
+            type="button"
+            aria-pressed={controls.compressPunctuation}
+            title="标点挤压（开启时按实际墨迹光学压缩全角中文标点的多余留白）"
+            onClick={() => updateControl('compressPunctuation', !controls.compressPunctuation)}
+          >
+            标点挤压
           </Button>
         </div>
       </div>

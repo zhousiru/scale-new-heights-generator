@@ -1,5 +1,5 @@
 import type { StickerFlavor } from '../config/defaults'
-import { fontSpec, usesFeatureFont } from './font'
+import { fontSpec, usesFeatureFontForRendering } from './font'
 import { isEmojiGrapheme } from './layout'
 import { dilateCanvasOutwardRound } from './paint'
 import { getContext } from '../../shared/render/canvas'
@@ -42,7 +42,7 @@ function renderGlyphTile(
   const descent = metrics.actualBoundingBoxDescent || fontSize * 0.18
 
   // 回退字形保留垂直倾斜，水平斜切仅作用于特色字体。
-  const horizontalSkew = applySkew && usesFeatureFont(grapheme)
+  const horizontalSkew = applySkew && usesFeatureFontForRendering(grapheme)
 
   // Four corners of glyph bbox relative to anchor (0, 0 = baseline left)
   const corners = [
@@ -368,7 +368,7 @@ export function drawPlacedGlyphs(
       applyGlyphTransform(
         context,
         layout.glyphTransform,
-        usesFeatureFont(placement.grapheme),
+        usesFeatureFontForRendering(placement.grapheme),
       )
     }
     painter(context, placement.grapheme)
@@ -392,7 +392,8 @@ export function computeIconBox(
   const lineTop = first ? first.baselineY - fontSize * 0.72 : -fontSize * 0.72
   const centerY = lineTop + size / 2
 
-  const maxX = layout.bounds.minX - gap
+  const firstLineMinX = first ? first.bounds.minX : layout.bounds.minX
+  const maxX = firstLineMinX - gap
   const minX = maxX - drawWidth
   const box = {
     minX,

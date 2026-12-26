@@ -1,7 +1,9 @@
 import type { AvatarEditor } from '../../hooks/useAvatarEditor'
 import { AdvancedSection } from '../../../shared/components/AdvancedSection'
+import { FieldLabel } from '../../../shared/components/FieldLabel'
 import { HdrControls } from '../../../shared/components/HdrControls'
 import { SliderField } from '../../../shared/components/SliderField'
+import { Select } from '../../../shared/ui/select'
 import {
   DEFAULT_AVATAR_CONTROLS,
   AVATAR_FONT_SCALE_MAX,
@@ -13,19 +15,33 @@ import {
   AVATAR_LINE_HEIGHT_MIN,
   AVATAR_SIZE_MAX,
   AVATAR_SIZE_MIN,
+  defaultFontWeightForMode,
 } from '../../config/defaults'
+import { AVATAR_TEXT_RULE_OPTIONS, type AvatarTextRule } from '../../config/textRule'
 
-type AvatarAdvancedControlsProps = Pick<AvatarEditor, 'controls' | 'updateControl'>
+type AvatarAdvancedControlsProps = Pick<AvatarEditor, 'controls' | 'updateControl'> & {
+  onSolidFillChange: (solid: boolean) => void
+}
 
-export function AvatarAdvancedControls({ controls, updateControl }: AvatarAdvancedControlsProps) {
+export function AvatarAdvancedControls({
+  controls,
+  updateControl,
+  onSolidFillChange,
+}: AvatarAdvancedControlsProps) {
   const defaults = DEFAULT_AVATAR_CONTROLS
+  const defaultFontWeight = defaultFontWeightForMode(controls.mode)
   const hasAdvancedParams =
     controls.flash !== defaults.flash ||
     controls.flashStops !== defaults.flashStops ||
+    controls.solidFill !== defaults.solidFill ||
+    controls.textRule !== defaults.textRule ||
     controls.fontScale !== defaults.fontScale ||
-    controls.fontWeight !== defaults.fontWeight ||
+    controls.fontWeight !== defaultFontWeight ||
     controls.lineHeight !== defaults.lineHeight ||
     controls.size !== defaults.size
+
+  const showFillToggle = controls.mode === 'fill'
+  const showTextRule = controls.mode !== 'oncall'
 
   return (
     <AdvancedSection defaultOpen={hasAdvancedParams}>
@@ -37,6 +53,57 @@ export function AvatarAdvancedControls({ controls, updateControl }: AvatarAdvanc
           updateControl('flash', value > 0)
         }}
       />
+
+      {showFillToggle && (
+        <div className="field avatar-field">
+          <FieldLabel
+            isDirty={controls.solidFill !== defaults.solidFill}
+            onReset={() => onSolidFillChange(defaults.solidFill)}
+          >
+            背景填充
+          </FieldLabel>
+          <div className="avatar-segmented avatar-field-control">
+            <button
+              type="button"
+              className={`avatar-segmented-item${!controls.solidFill ? ' is-active' : ''}`}
+              aria-pressed={!controls.solidFill}
+              onClick={() => onSolidFillChange(false)}
+            >
+              渐变
+            </button>
+            <button
+              type="button"
+              className={`avatar-segmented-item${controls.solidFill ? ' is-active' : ''}`}
+              aria-pressed={controls.solidFill}
+              onClick={() => onSolidFillChange(true)}
+            >
+              纯色
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showTextRule && (
+        <div className="field avatar-field">
+          <FieldLabel
+            isDirty={controls.textRule !== defaults.textRule}
+            onReset={() => updateControl('textRule', defaults.textRule)}
+          >
+            取字规则
+          </FieldLabel>
+          <div className="avatar-field-control">
+            <Select
+              value={controls.textRule}
+              triggerLabel="取字规则"
+              options={AVATAR_TEXT_RULE_OPTIONS.map((opt) => ({
+                value: opt.id,
+                label: opt.label,
+              }))}
+              onValueChange={(value) => updateControl('textRule', value as AvatarTextRule)}
+            />
+          </div>
+        </div>
+      )}
 
       <SliderField
         className="avatar-field"
@@ -57,7 +124,7 @@ export function AvatarAdvancedControls({ controls, updateControl }: AvatarAdvanc
         max={AVATAR_FONT_WEIGHT_MAX}
         step={AVATAR_FONT_WEIGHT_STEP}
         value={controls.fontWeight}
-        defaultValue={DEFAULT_AVATAR_CONTROLS.fontWeight}
+        defaultValue={defaultFontWeight}
         onValueChange={(value) => updateControl('fontWeight', value)}
       />
 

@@ -66,9 +66,16 @@ export function fontGlyphTransform(flavor: StickerFlavor): GlyphTransform {
   return stickerFontDescriptor(flavor).transform
 }
 
+/** 中英文常见标点在随包特色字体中均有完整字形，优先随特色字体渲染以统一字重并避免回退到 Emoji 字体 */
+const FEATURE_PUNCTUATION_PATTERN = /^[，。、！？：；（）【】《》「」『』“”‘’·—…,.!?:;()"']$/u
+
 /** 中英文和数字统一使用当前样式的特色字体，其余字符保留回退。 */
 export function usesFeatureFont(grapheme?: string): boolean {
   return !!grapheme && (isCommonHanGrapheme(grapheme) || isWesternWordGrapheme(grapheme))
+}
+
+export function usesFeatureFontForRendering(grapheme?: string): boolean {
+  return usesFeatureFont(grapheme) || (!!grapheme && FEATURE_PUNCTUATION_PATTERN.test(grapheme))
 }
 
 export function fontSpec(
@@ -78,7 +85,7 @@ export function fontSpec(
 ): string {
   const { family, weight } = stickerFontDescriptor(flavor)
   const families = [
-    ...(usesFeatureFont(grapheme) ? [`"${family}"`] : []),
+    ...(usesFeatureFontForRendering(grapheme) ? [`"${family}"`] : []),
     ...CANVAS_FONT_FAMILIES.map((name) => `"${name}"`),
   ].join(', ')
   return `normal ${weight} ${fontSize}px ${families}`
@@ -199,15 +206,13 @@ export async function ensureStickerFontLoaded(
   await promise
 }
 
-export function measureGlyphWithCanvas(
+export function measureGlyphOnContext(
+  context: Pick<CanvasRenderingContext2D, 'font' | 'textBaseline' | 'measureText'>,
+  font: string,
   grapheme: string,
   fontSize: number,
-  flavor: StickerFlavor,
 ): GlyphMeasurement {
-  const canvas = measurementCanvas ?? createRuntimeCanvas(1, 1)
-  measurementCanvas = canvas
-  const context = getContext(canvas)
-  context.font = fontSpec(flavor, fontSize, grapheme)
+  context.font = font
   context.textBaseline = 'alphabetic'
 
   const metrics = context.measureText(grapheme)
@@ -223,4 +228,19 @@ export function measureGlyphWithCanvas(
     ascent,
     descent,
   }
+}
+
+export function measureGlyphWithCanvas(
+  grapheme: string,
+  fontSize: number,
+  flavor: StickerFlavor,
+): GlyphMeasurement {
+  const canvas = measurementCanvas ?? createRuntimeCanvas(1, 1)
+  measurementCanvas = canvas
+  return measureGlyphOnContext(
+    getContext(canvas),
+    fontSpec(flavor, fontSize, grapheme),
+    grapheme,
+    fontSize,
+  )
 }

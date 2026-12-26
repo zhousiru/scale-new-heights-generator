@@ -30,6 +30,7 @@ export function ToolPreviewPanel({
   simpleMode = false,
   exportLabel,
   canCopyImage = true,
+  circularGuide = false,
   onCopyImage,
   onExport,
   onCopyLink,
@@ -49,6 +50,7 @@ export function ToolPreviewPanel({
           isRendering={isRendering}
           hasContent={hasText}
           placeholder={placeholder}
+          circularGuide={circularGuide}
         />
         <SimpleEditFooter editorUrl={editorUrl} />
       </section>
@@ -63,6 +65,7 @@ export function ToolPreviewPanel({
         isRendering={isRendering}
         hasContent={hasText}
         placeholder={placeholder}
+        circularGuide={circularGuide}
       />
       {hasText && (
         <PreviewActions

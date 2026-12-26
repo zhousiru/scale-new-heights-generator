@@ -6,13 +6,18 @@ import {
 } from '../../shared/config/hdr'
 import {
   AVATAR_STYLES,
+  normalizeCustomColors,
   type AvatarStyle,
 } from './styles'
+import { isAvatarTextRule, type AvatarTextRule } from './textRule'
 
 export interface AvatarControls {
   text: string
   style: AvatarStyle
   mode: AvatarMode
+  customColors: string[]
+  solidFill: boolean
+  textRule: AvatarTextRule
   size: number
   rotation: number
   gradientAngle: number
@@ -23,7 +28,9 @@ export interface AvatarControls {
   flashStops: number
 }
 
-export type AvatarMode = 'fill' | 'outline'
+export type AvatarMode = 'fill' | 'outline' | 'oncall'
+
+export const AVATAR_MODES: readonly AvatarMode[] = ['fill', 'outline', 'oncall']
 
 /** 头像输出尺寸最小值 */
 export const AVATAR_SIZE_MIN = 128
@@ -49,6 +56,9 @@ export const DEFAULT_AVATAR_CONTROLS: AvatarControls = {
   text: '离职',
   style: 'aurora',
   mode: 'fill',
+  customColors: [],
+  solidFill: false,
+  textRule: 'auto',
   size: 512,
   rotation: 0,
   gradientAngle: 135,
@@ -59,12 +69,36 @@ export const DEFAULT_AVATAR_CONTROLS: AvatarControls = {
   flashStops: DEFAULT_FLASH_STOPS,
 }
 
+export function isAvatarMode(value: unknown): value is AvatarMode {
+  return value === 'fill' || value === 'outline' || value === 'oncall'
+}
+
+export function defaultAvatarStyleForMode(mode: AvatarMode): AvatarStyle {
+  return mode === 'oncall' ? 'oncallRed' : DEFAULT_AVATAR_CONTROLS.style
+}
+
+export function defaultFontWeightForMode(mode: AvatarMode): number {
+  return mode === 'oncall' ? 700 : DEFAULT_AVATAR_CONTROLS.fontWeight
+}
+
+export function defaultGradientAngleForStyle(style: AvatarStyle): number {
+  return AVATAR_STYLES[style].gradientAngle ?? DEFAULT_AVATAR_CONTROLS.gradientAngle
+}
+
+export function avatarModeUsesGradient(controls: Pick<AvatarControls, 'mode' | 'solidFill' | 'customColors'>): boolean {
+  if (controls.mode === 'outline') return false
+  if (controls.customColors.length === 1) return false
+  if (controls.mode === 'oncall') return true
+  return !controls.solidFill
+}
+
 export function normalizeAvatarControls(value: unknown): AvatarControls {
   const input = isRecord(value) ? value : {}
+  const mode: AvatarMode = isAvatarMode(input.mode) ? input.mode : DEFAULT_AVATAR_CONTROLS.mode
   const style =
     typeof input.style === 'string' && Object.hasOwn(AVATAR_STYLES, input.style)
       ? input.style as AvatarStyle
-      : DEFAULT_AVATAR_CONTROLS.style
+      : defaultAvatarStyleForMode(mode)
 
   return {
     text:
@@ -72,10 +106,15 @@ export function normalizeAvatarControls(value: unknown): AvatarControls {
         ? input.text
         : DEFAULT_AVATAR_CONTROLS.text,
     style,
-    mode:
-      input.mode === 'outline' || input.mode === 'fill'
-        ? input.mode
-        : DEFAULT_AVATAR_CONTROLS.mode,
+    mode,
+    customColors: normalizeCustomColors(input.customColors),
+    solidFill:
+      typeof input.solidFill === 'boolean'
+        ? input.solidFill
+        : DEFAULT_AVATAR_CONTROLS.solidFill,
+    textRule: isAvatarTextRule(input.textRule)
+      ? input.textRule
+      : DEFAULT_AVATAR_CONTROLS.textRule,
     size: clampNumber(
       input.size,
       AVATAR_SIZE_MIN,
@@ -92,7 +131,7 @@ export function normalizeAvatarControls(value: unknown): AvatarControls {
       input.gradientAngle,
       0,
       360,
-      AVATAR_STYLES[style].gradientAngle ?? DEFAULT_AVATAR_CONTROLS.gradientAngle,
+      defaultGradientAngleForStyle(style),
     ),
     fontScale: clampNumber(
       input.fontScale,
@@ -104,7 +143,7 @@ export function normalizeAvatarControls(value: unknown): AvatarControls {
       input.fontWeight,
       AVATAR_FONT_WEIGHT_MIN,
       AVATAR_FONT_WEIGHT_MAX,
-      DEFAULT_AVATAR_CONTROLS.fontWeight,
+      defaultFontWeightForMode(mode),
     ),
     lineHeight: clampNumber(
       input.lineHeight,

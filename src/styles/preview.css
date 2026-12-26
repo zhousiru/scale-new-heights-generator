@@ -53,6 +53,64 @@
   background-size: 1.25rem 1.25rem;
 }
 
+.preview-wrap-framed {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.preview-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  max-inline-size: min(100%, var(--preview-width, 100%));
+  max-block-size: min(100%, var(--preview-height, 100%));
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.preview-frame > .preview-media {
+  grid-area: 1 / 1;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+}
+
+.preview-circle-guide {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.preview-circle-guide-mask {
+  fill: color-mix(in oklab, var(--card) 68%, transparent);
+}
+
+.panel-preview-simple .preview-circle-guide-mask {
+  fill: color-mix(in oklab, var(--muted) 68%, transparent);
+}
+
+.preview-circle-guide.stale {
+  opacity: 0.35;
+}
+
+@media (hover: hover) {
+  .preview-frame:hover .preview-circle-guide {
+    opacity: 0;
+  }
+}
+
+.avatar-app .preview-media {
+  border-radius: 0;
+}
+
+.avatar-app .preview-wrap canvas.preview-media {
+  background: transparent;
+}
+
 .preview-media.stale {
   opacity: 0.35;
 }

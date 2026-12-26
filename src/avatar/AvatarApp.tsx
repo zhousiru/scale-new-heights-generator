@@ -4,6 +4,8 @@ import { useAvatarEditor } from './hooks/useAvatarEditor'
 
 export function AvatarApp() {
   const avatar = useAvatarEditor()
+  const emptyPlaceholder =
+    avatar.controls.mode === 'oncall' ? '输入分级后预览' : '输入群名后预览'
 
   const previewPanel = (
     <ToolPreviewPanel
@@ -18,24 +20,34 @@ export function AvatarApp() {
       simpleMode={avatar.isSimpleMode}
       exportLabel={avatar.exportLabel}
       canCopyImage={!avatar.controls.flash}
+      circularGuide
       onCopyImage={() => void avatar.handleCopyImage()}
       onExport={() => void avatar.handleExport()}
       onCopyLink={() => void avatar.handleCopyLink()}
-      placeholder="输入群名后预览"
+      placeholder={emptyPlaceholder}
       switchTool="sticker"
       switchIcon="tabler:mountain"
       switchLabel="高峰生成"
     />
   )
 
+  const modeAttrs = {
+    'data-avatar-mode': avatar.controls.mode,
+  }
+
   if (avatar.isSimpleMode) {
-    return <main className="app-simple">{previewPanel}</main>
+    return (
+      <main className="app-simple avatar-app" {...modeAttrs}>
+        {previewPanel}
+      </main>
+    )
   }
 
   return (
-    <main className="app">
+    <main className="app avatar-app" {...modeAttrs}>
       <AvatarControlsPanel
         controls={avatar.controls}
+        setControls={avatar.setControls}
         updateControl={avatar.updateControl}
       />
       {previewPanel}

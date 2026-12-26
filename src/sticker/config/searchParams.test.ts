@@ -44,6 +44,7 @@ describe('searchParams', () => {
       flash: true,
       flashStops: 1,
       peak: false,
+      compressPunctuation: false,
       iconTilt: false,
       envelope: {
         ...DEFAULT_STICKER_CONTROLS.envelope,
@@ -59,6 +60,16 @@ describe('searchParams', () => {
 
   it('falls back to defaults for missing keys', () => {
     expect(searchToControls({})).toEqual(DEFAULT_STICKER_CONTROLS)
+  })
+
+  it('serializes and restores compressPunctuation (cp) overrides', () => {
+    expect(controlsToSearch({ ...DEFAULT_STICKER_CONTROLS, compressPunctuation: true })).toEqual({})
+    expect(controlsToSearch({ ...DEFAULT_STICKER_CONTROLS, compressPunctuation: false })).toEqual({
+      cp: '0',
+    })
+    expect(searchToControls({ cp: '0' })).toMatchObject({ compressPunctuation: false })
+    expect(searchToControls({ cp: '1' })).toMatchObject({ compressPunctuation: true })
+    expect(searchToControls({})).toMatchObject({ compressPunctuation: true })
   })
 
   it('按风味选择默认区域，分享链接可覆盖合并渐变', () => {

@@ -1,6 +1,7 @@
 import { splitGraphemes } from '../../shared/render/input'
 import type { StickerFlavor } from '../config/defaults'
-import { isCjkGrapheme, isWesternWordGrapheme, isWordSymbolGrapheme } from './characters'
+import { classifyGrapheme, type GraphemeKind } from './characters'
+import { resolvePunctuationMetrics } from './punctuation'
 import {
   IDENTITY_GLYPH_TRANSFORM,
   type Bounds,
@@ -10,11 +11,11 @@ import {
   type StickerLayout,
 } from './types'
 
+export { classifyGrapheme, type GraphemeKind }
+
 export function getAlternatingOffset(index: number, amplitude: number): number {
   return index % 2 === 0 ? -amplitude : amplitude
 }
-
-export type GraphemeKind = 'space' | 'cjk' | 'word' | 'other'
 
 /** 图形类 Emoji 匹配；命中后保持直立，避免斜切描边产生尖峰 */
 const EMOJI_PATTERN = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|[\u200d\u{FE0F}\u{20E3}]/u // eslint-disable-line no-misleading-character-class
@@ -22,17 +23,6 @@ const EMOJI_PATTERN = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|[\u200d\u
 // 对于永远不应被斜切的字素（彩色 Emoji 字形）返回 true。
 export function isEmojiGrapheme(grapheme: string): boolean {
   return EMOJI_PATTERN.test(grapheme)
-}
-
-// 对字素分类，决定它如何归入一个“攀登”单元。CJK 字符逐字攀登（行为不变），
-// 而连续的西文/数字/词内符号合并为一个词单元，使词内每个字符共享同一高度。
-export function classifyGrapheme(grapheme: string): GraphemeKind {
-  if (/^\s+$/u.test(grapheme)) return 'space'
-  if (isCjkGrapheme(grapheme)) return 'cjk'
-  if (isWesternWordGrapheme(grapheme) || isWordSymbolGrapheme(grapheme)) {
-    return 'word'
-  }
-  return 'other'
 }
 
 export function measureSkewedGlyphBounds(measurement: GlyphMeasurement, skewDeg: number): Bounds {
@@ -69,15 +59,25 @@ export function createStickerLayout(
     lineHeight?: number
     flavor?: StickerFlavor
     glyphTransform?: GlyphTransform
+    /** 开启后按实际墨迹光学压缩全角中式标点留白，默认开启 */
+    compressPunctuation?: boolean
     measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement
   },
 ): StickerLayout {
   const glyphTransform = options.glyphTransform ?? IDENTITY_GLYPH_TRANSFORM
   // 垂直斜切参与字形边界测量，让居中/裁剪把倾斜后的外扩纳入考量。
   const verticalSkewDeg = glyphTransform.skewDeg[1]
-  const lines = text.split('\n')
-  const lineSpacing = options.fontSize * (options.lineHeight ?? 1.1)
-  const laidLines = lines.map((line) => layoutLine(line, { ...options, verticalSkewDeg }))
+  const lineHeight = options.lineHeight ?? 1.1
+  const compressPunctuation = options.compressPunctuation ?? true
+  const lines = text.split(/\r\n|\r|\n/)
+  const lineSpacing = options.fontSize * lineHeight
+  const laidLines = lines.map((line) =>
+    layoutLine(line, {
+      ...options,
+      compressPunctuation,
+      verticalSkewDeg,
+    }),
+  )
 
   const lineWidths = laidLines.map((line) =>
     line.bounds ? line.bounds.maxX - line.bounds.minX : 0,
@@ -116,6 +116,7 @@ export function createStickerLayout(
   })
 
   return {
+    lines,
     placements,
     bounds: bounds ?? emptyBounds(),
     letterSpacing: options.letterSpacing,
@@ -132,6 +133,7 @@ function layoutLine(
     verticalSkewDeg: number
     alternatingOffset: number
     letterSpacing: number
+    compressPunctuation: boolean
     measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement
   },
 ): { placements: GlyphPlacement[]; bounds: Bounds | null } {
@@ -151,7 +153,7 @@ function layoutLine(
   // 当前攀登单元起点的水平笔位；词内字母以此为参照计算 unitOffsetX。
   let unitStartX = 0
 
-  graphemes.forEach((grapheme) => {
+  graphemes.forEach((grapheme, index) => {
     const kind = classifyGrapheme(grapheme)
 
     if (kind === 'space') {
@@ -177,9 +179,19 @@ function layoutLine(
     }
 
     const measurement = options.measureGlyph(grapheme, options.fontSize)
+    const optical = options.compressPunctuation
+      ? resolvePunctuationMetrics(
+          grapheme,
+          measurement,
+          options.fontSize,
+          graphemes[index - 1],
+          graphemes[index + 1],
+        )
+      : { offsetX: 0, advanceWidth: Math.max(0, measurement.advanceWidth) }
     const canSkew = !isEmojiGrapheme(grapheme)
+    const drawX = cursorX + optical.offsetX
     // 字母相对所属单元起点的水平偏移；CJK/Emoji 自成一个单元恒为 0。
-    const unitOffsetX = cursorX - unitStartX
+    const unitOffsetX = drawX - unitStartX
     const skewedBounds = measureSkewedGlyphBounds(
       measurement,
       canSkew ? options.verticalSkewDeg : 0,
@@ -189,19 +201,19 @@ function layoutLine(
     // 消除了原先每个字母各自以自身锚点倾斜导致的参差。
     const wordTiltY = canSkew ? verticalSkewTangent * unitOffsetX : 0
     const baselineY = getAlternatingOffset(unitIndex, options.alternatingOffset) + wordTiltY
-    const placementBounds = offsetBounds(skewedBounds, cursorX, baselineY)
+    const placementBounds = offsetBounds(skewedBounds, drawX, baselineY)
 
     placements.push({
       grapheme,
-      x: cursorX,
+      x: drawX,
       baselineY,
-      advanceWidth: measurement.advanceWidth,
+      advanceWidth: optical.advanceWidth,
       bounds: placementBounds,
       skew: canSkew,
     })
 
     bounds = bounds ? mergeBounds(bounds, placementBounds) : placementBounds
-    cursorX += measurement.advanceWidth + letterSpacing
+    cursorX += optical.advanceWidth + letterSpacing
     prevKind = kind
   })
 

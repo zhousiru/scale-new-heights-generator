@@ -48,6 +48,7 @@ export const IDENTITY_GLYPH_TRANSFORM: GlyphTransform = {
 }
 
 export interface StickerLayout {
+  lines: string[]
   placements: GlyphPlacement[]
   bounds: Bounds
   letterSpacing: number
