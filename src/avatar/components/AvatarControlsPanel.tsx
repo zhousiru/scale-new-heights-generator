@@ -21,24 +21,23 @@ import {
   getAvatarStyleStops,
   matchAvatarStyleByText,
   normalizeHexColor,
+  type AvatarPaletteSeries,
   type AvatarStyle,
 } from '../config/styles'
 import { AvatarAdvancedControls } from './control-panel/AvatarAdvancedControls'
 import { AvatarModePicker } from './control-panel/AvatarModePicker'
-import { AvatarPalettePicker, type PaletteTab } from './control-panel/AvatarPalettePicker'
+import {
+  AvatarPalettePicker,
+  usesSingleCustomColor,
+  type PaletteTab,
+} from './control-panel/AvatarPalettePicker'
 
 type AvatarControlsPanelProps = Pick<AvatarEditor, 'controls' | 'setControls' | 'updateControl'>
 
 function initialPaletteTab(controls: AvatarControls): PaletteTab {
   if (controls.customColors.length > 0) return 'custom'
   if (controls.mode === 'oncall') return 'oncall'
-  const series = AVATAR_STYLES[controls.style].series
-  return series === 'ud1' ? 'ud1' : 'ud2'
-}
-
-function textPlaceholderForMode(mode: AvatarMode): string {
-  if (mode === 'oncall') return '输入分级，如 P0、P1、P2'
-  return '输入群名'
+  return AVATAR_STYLES[controls.style].series === 'ud1' ? 'ud1' : 'ud2'
 }
 
 export function AvatarControlsPanel({
@@ -48,6 +47,7 @@ export function AvatarControlsPanel({
 }: AvatarControlsPanelProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [paletteTab, setPaletteTab] = useState<PaletteTab>(() => initialPaletteTab(controls))
+  const activePreset = AVATAR_STYLES[controls.style]
 
   // 记录文本是否被用户手动编辑过，避免自动联动覆盖自定义输入
   const isTextUserEditedRef = useRef(
@@ -61,17 +61,13 @@ export function AvatarControlsPanel({
   )
 
   const lastFeishuStyleRef = useRef<AvatarStyle>(
-    AVATAR_STYLES[controls.style].series !== 'oncall' ? controls.style : 'aurora',
+    activePreset.series !== 'oncall' ? controls.style : 'aurora',
   )
-  const lastUd2StyleRef = useRef<AvatarStyle>(
-    AVATAR_STYLES[controls.style].series === 'ud2' ? controls.style : 'aurora',
-  )
-  const lastUd1StyleRef = useRef<AvatarStyle>(
-    AVATAR_STYLES[controls.style].series === 'ud1' ? controls.style : 'deepBlue',
-  )
-  const lastOncallStyleRef = useRef<AvatarStyle>(
-    AVATAR_STYLES[controls.style].series === 'oncall' ? controls.style : 'oncallRed',
-  )
+  const lastStyleBySeriesRef = useRef<Record<AvatarPaletteSeries, AvatarStyle>>({
+    ud2: activePreset.series === 'ud2' ? controls.style : 'aurora',
+    ud1: activePreset.series === 'ud1' ? controls.style : 'deepBlue',
+    oncall: activePreset.series === 'oncall' ? controls.style : 'oncallRed',
+  })
   const lastCustomEndColorRef = useRef<string | null>(controls.customColors[1] ?? null)
 
   useLayoutEffect(() => {
@@ -94,13 +90,13 @@ export function AvatarControlsPanel({
           ? 'custom'
           : 'oncall'
         : paletteTab === 'oncall'
-          ? AVATAR_STYLES[controls.style].series === 'ud1'
+          ? activePreset.series === 'ud1'
             ? 'ud1'
             : 'ud2'
           : paletteTab
 
-  const activePreset = AVATAR_STYLES[controls.style]
   const usesGradient = avatarModeUsesGradient(controls)
+  const singleCustomColor = usesSingleCustomColor(controls.mode, controls.solidFill)
   const previewStops =
     controls.customColors.length >= 2
       ? [controls.customColors[0], controls.customColors[1]]
@@ -111,17 +107,38 @@ export function AvatarControlsPanel({
     controls.customColors.length > 0 ? controls.customColors[0] : activePreset.solid
   const previewGradient = `linear-gradient(${controls.gradientAngle}deg, ${previewStops.join(', ')})`
 
+  const syncCustomColors = (single: boolean, fallbackStyle: AvatarStyle): string[] | undefined => {
+    if (controls.customColors.length === 0) return undefined
+    if (single) {
+      if (controls.customColors.length > 1) {
+        lastCustomEndColorRef.current = controls.customColors[1]
+        return [controls.customColors[0]]
+      }
+      return undefined
+    }
+    if (controls.customColors.length === 1) {
+      const fallbackEnd = lastCustomEndColorRef.current ?? AVATAR_STYLES[fallbackStyle].stops[1].srgb
+      return [controls.customColors[0], fallbackEnd]
+    }
+    return undefined
+  }
+
+  const getCustomColorPair = (): [string, string] => [
+    controls.customColors[0] ?? activePreset.stops[0].srgb,
+    controls.customColors[1] ?? lastCustomEndColorRef.current ?? activePreset.stops[1].srgb,
+  ]
+
   const handleModeChange = (nextMode: AvatarMode) => {
     if (nextMode === controls.mode) return
 
     const patch: Partial<AvatarControls> = { mode: nextMode }
 
     if (nextMode === 'oncall') {
-      if (AVATAR_STYLES[controls.style].series !== 'oncall') {
+      if (activePreset.series !== 'oncall') {
         lastFeishuStyleRef.current = controls.style
       }
       if (controls.customColors.length === 0) {
-        const nextStyle = lastOncallStyleRef.current
+        const nextStyle = lastStyleBySeriesRef.current.oncall
         patch.style = nextStyle
         patch.gradientAngle = defaultGradientAngleForStyle(nextStyle)
         setPaletteTab('oncall')
@@ -134,58 +151,43 @@ export function AvatarControlsPanel({
         patch.text = seedBadge
         autoSeededTextRef.current = seedBadge
       }
-    } else {
-      if (controls.mode === 'oncall') {
-        if (AVATAR_STYLES[controls.style].series === 'oncall') {
-          lastOncallStyleRef.current = controls.style
-        }
-        if (controls.customColors.length === 0) {
-          const nextStyle = lastFeishuStyleRef.current
-          patch.style = nextStyle
-          patch.gradientAngle = defaultGradientAngleForStyle(nextStyle)
-          setPaletteTab(AVATAR_STYLES[nextStyle].series === 'ud1' ? 'ud1' : 'ud2')
-        }
-        if (controls.fontWeight === defaultFontWeightForMode('oncall')) {
-          patch.fontWeight = defaultFontWeightForMode(nextMode)
-        }
-        if (
-          !isTextUserEditedRef.current &&
-          autoSeededTextRef.current !== null &&
-          controls.text === autoSeededTextRef.current
-        ) {
-          patch.text = DEFAULT_AVATAR_CONTROLS.text
-          autoSeededTextRef.current = null
-        }
+    } else if (controls.mode === 'oncall') {
+      if (activePreset.series === 'oncall') {
+        lastStyleBySeriesRef.current.oncall = controls.style
+      }
+      if (controls.customColors.length === 0) {
+        const nextStyle = lastFeishuStyleRef.current
+        patch.style = nextStyle
+        patch.gradientAngle = defaultGradientAngleForStyle(nextStyle)
+        setPaletteTab(AVATAR_STYLES[nextStyle].series === 'ud1' ? 'ud1' : 'ud2')
+      }
+      if (controls.fontWeight === defaultFontWeightForMode('oncall')) {
+        patch.fontWeight = defaultFontWeightForMode(nextMode)
+      }
+      if (
+        !isTextUserEditedRef.current &&
+        autoSeededTextRef.current !== null &&
+        controls.text === autoSeededTextRef.current
+      ) {
+        patch.text = DEFAULT_AVATAR_CONTROLS.text
+        autoSeededTextRef.current = null
       }
     }
 
-    if (controls.customColors.length > 0) {
-      const targetStyle = patch.style ?? controls.style
-      const fallbackEnd = lastCustomEndColorRef.current ?? AVATAR_STYLES[targetStyle].stops[1].srgb
-      const wantsSingleCustom =
-        nextMode === 'outline' || (nextMode === 'fill' && controls.solidFill)
-
-      if (wantsSingleCustom && controls.customColors.length > 1) {
-        lastCustomEndColorRef.current = controls.customColors[1]
-        patch.customColors = [controls.customColors[0]]
-      } else if (!wantsSingleCustom && controls.customColors.length === 1) {
-        patch.customColors = [controls.customColors[0], fallbackEnd]
-      }
-    }
+    const syncedCustom = syncCustomColors(
+      usesSingleCustomColor(nextMode, controls.solidFill),
+      patch.style ?? controls.style,
+    )
+    if (syncedCustom) patch.customColors = syncedCustom
 
     patchControls(patch)
   }
 
   const handleStyleSelect = (nextStyle: AvatarStyle) => {
     const preset = AVATAR_STYLES[nextStyle]
-    if (preset.series === 'ud2') {
-      lastUd2StyleRef.current = nextStyle
+    lastStyleBySeriesRef.current[preset.series] = nextStyle
+    if (preset.series !== 'oncall') {
       lastFeishuStyleRef.current = nextStyle
-    } else if (preset.series === 'ud1') {
-      lastUd1StyleRef.current = nextStyle
-      lastFeishuStyleRef.current = nextStyle
-    } else {
-      lastOncallStyleRef.current = nextStyle
     }
 
     const patch: Partial<AvatarControls> = {
@@ -213,10 +215,8 @@ export function AvatarControlsPanel({
     setPaletteTab(nextTab)
     if (nextTab === 'custom') {
       if (controls.customColors.length === 0) {
-        const single =
-          controls.mode === 'outline' || (controls.mode === 'fill' && controls.solidFill)
         patchControls({
-          customColors: single
+          customColors: singleCustomColor
             ? [activePreset.solid]
             : [activePreset.stops[0].srgb, activePreset.stops[1].srgb],
         })
@@ -224,55 +224,34 @@ export function AvatarControlsPanel({
       return
     }
 
-    const targetStyle =
-      nextTab === 'oncall'
-        ? lastOncallStyleRef.current
-        : nextTab === 'ud1'
-          ? lastUd1StyleRef.current
-          : lastUd2StyleRef.current
-
-    handleStyleSelect(targetStyle)
+    handleStyleSelect(lastStyleBySeriesRef.current[nextTab])
   }
 
   const handleCustomColorChange = (index: 0 | 1, rawHex: string) => {
     const hex = normalizeHexColor(rawHex)
     if (!hex) return
 
-    const single =
-      controls.mode === 'outline' || (controls.mode === 'fill' && controls.solidFill)
-
-    if (single) {
+    if (singleCustomColor) {
       patchControls({ customColors: [hex] })
       return
     }
 
-    const baseStart = controls.customColors[0] ?? activePreset.stops[0].srgb
-    const baseEnd = controls.customColors[1] ?? lastCustomEndColorRef.current ?? activePreset.stops[1].srgb
+    const [baseStart, baseEnd] = getCustomColorPair()
     const next: [string, string] = index === 0 ? [hex, baseEnd] : [baseStart, hex]
     lastCustomEndColorRef.current = next[1]
     patchControls({ customColors: next })
   }
 
   const handleSwapCustomColors = () => {
-    const start = controls.customColors[0] ?? activePreset.stops[0].srgb
-    const end = controls.customColors[1] ?? lastCustomEndColorRef.current ?? activePreset.stops[1].srgb
+    const [start, end] = getCustomColorPair()
     lastCustomEndColorRef.current = start
     patchControls({ customColors: [end, start] })
   }
 
   const handleSolidFillChange = (solid: boolean) => {
     const patch: Partial<AvatarControls> = { solidFill: solid }
-    if (controls.customColors.length > 0) {
-      if (solid) {
-        if (controls.customColors.length > 1) {
-          lastCustomEndColorRef.current = controls.customColors[1]
-        }
-        patch.customColors = [controls.customColors[0]]
-      } else if (controls.customColors.length === 1) {
-        const fallbackEnd = lastCustomEndColorRef.current ?? activePreset.stops[1].srgb
-        patch.customColors = [controls.customColors[0], fallbackEnd]
-      }
-    }
+    const syncedCustom = syncCustomColors(solid, controls.style)
+    if (syncedCustom) patch.customColors = syncedCustom
     patchControls(patch)
   }
 
@@ -310,7 +289,7 @@ export function AvatarControlsPanel({
         ref={textareaRef}
         className="text-input"
         value={controls.text}
-        placeholder={textPlaceholderForMode(controls.mode)}
+        placeholder={controls.mode === 'oncall' ? '输入分级，如 P0、P1、P2' : '输入群名'}
         rows={2}
         onChange={(event) => {
           isTextUserEditedRef.current = true

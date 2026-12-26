@@ -15,6 +15,62 @@ interface AvatarStyleAppearance {
   defaultBadge?: string
 }
 
+type PresetExtra = Omit<
+  AvatarStyleAppearance,
+  'label' | 'series' | 'stops' | 'solid' | 'midStop'
+> & {
+  midStop?: string
+}
+
+function createPreset(
+  series: AvatarPaletteSeries,
+  label: string,
+  [start, end]: [string, string],
+  solid: string,
+  extra?: PresetExtra,
+): AvatarStyleAppearance {
+  const { midStop, ...rest } = extra ?? {}
+  return {
+    label,
+    series,
+    stops: [{ srgb: start }, { srgb: end }],
+    ...(midStop ? { midStop: { srgb: midStop } } : {}),
+    solid,
+    ...rest,
+  }
+}
+
+const ud2 = (
+  label: string,
+  stops: [string, string],
+  solid: string,
+  token: string,
+  gradientAngle?: number,
+) =>
+  createPreset(
+    'ud2',
+    label,
+    stops,
+    solid,
+    gradientAngle !== undefined ? { gradientAngle, token } : { token },
+  )
+
+const ud1 = (label: string, stops: [string, string], solid: string, token: string) =>
+  createPreset('ud1', label, stops, solid, { gradientAngle: 180, token })
+
+const oncall = (
+  label: string,
+  stops: [string, string],
+  solid: string,
+  defaultBadge?: string,
+  midStop?: string,
+) =>
+  createPreset('oncall', label, stops, solid, {
+    ...(midStop ? { midStop } : {}),
+    gradientAngle: 135,
+    ...(defaultBadge ? { defaultBadge } : {}),
+  })
+
 function defineStyles<K extends string>(styles: Record<K, AvatarStyleAppearance>) {
   return Object.fromEntries(
     Object.entries<AvatarStyleAppearance>(styles).map(([id, style]) => [id, { id, ...style }]),
@@ -24,348 +80,42 @@ function defineStyles<K extends string>(styles: Record<K, AvatarStyleAppearance>
 /** 头像样式预设表（含飞书新版 UD 2.0、旧版 UD 1.0 及 Oncall 彩虹预设） */
 export const AVATAR_STYLES = defineStyles({
   // --- 飞书新版 (UD 2.0, V7+) ---
-  aurora: {
-    label: '飞书蓝',
-    series: 'ud2',
-    stops: [
-      { srgb: '#1456F0' },
-      { srgb: '#5083FB' },
-    ],
-    solid: '#1456F0',
-    token: 'blue-600 → blue-400',
-  },
-  ocean: {
-    label: '蓝绿',
-    series: 'ud2',
-    stops: [
-      { srgb: '#336DF4' },
-      { srgb: '#5CD168' },
-    ],
-    solid: '#336DF4',
-    token: 'blue-500 → green-300',
-  },
-  grape: {
-    label: '靛青',
-    series: 'ud2',
-    stops: [
-      { srgb: '#5B65F5' },
-      { srgb: '#25B0E7' },
-    ],
-    solid: '#5B65F5',
-    token: 'indigo-500 → wathet-350',
-  },
-  purplePink: {
-    label: '紫粉',
-    series: 'ud2',
-    stops: [
-      { srgb: '#8D55ED' },
-      { srgb: '#E59CE5' },
-    ],
-    solid: '#7A35F0',
-    token: 'purple-500 → violet-300',
-  },
-  magenta: {
-    label: '粉紫',
-    series: 'ud2',
-    stops: [
-      { srgb: '#BF3DBF' },
-      { srgb: '#E59CE5' },
-    ],
-    solid: '#BF3DBF',
-    token: 'violet-500 → violet-300',
-  },
-  rose: {
-    label: '红粉',
-    series: 'ud2',
-    stops: [
-      { srgb: '#E22E28' },
-      { srgb: '#F598CC' },
-    ],
-    solid: '#CC398C',
-    token: 'red-500 → carmine-300',
-  },
-  sunset: {
-    label: '红橙',
-    series: 'ud2',
-    stops: [
-      { srgb: '#F54A45' },
-      { srgb: '#FF9D4C' },
-    ],
-    solid: '#E22E28',
-    token: 'red-400 → orange-300',
-  },
-  olive: {
-    label: '绿黄',
-    series: 'ud2',
-    stops: [
-      { srgb: '#258832' },
-      { srgb: '#A2C10B' },
-    ],
-    solid: '#258832',
-    token: 'green-500 → lime-300',
-  },
-  lime: {
-    label: '绿青',
-    series: 'ud2',
-    stops: [
-      { srgb: '#258832' },
-      { srgb: '#25B0E7' },
-    ],
-    solid: '#258832',
-    token: 'green-500 → wathet-350',
-  },
-  turquoise: {
-    label: '青绿',
-    series: 'ud2',
-    stops: [
-      { srgb: '#0F8575' },
-      { srgb: '#28C4AE' },
-    ],
-    solid: '#0F8575',
-    token: 'turquoise-500',
-  },
-  citron: {
-    label: '柠绿',
-    series: 'ud2',
-    stops: [
-      { srgb: '#6B7F06' },
-      { srgb: '#A2C10B' },
-    ],
-    solid: '#6B7F06',
-    token: 'lime-500 → lime-300',
-  },
-  amber: {
-    label: '琥珀黄',
-    series: 'ud2',
-    stops: [
-      { srgb: '#AD7A03' },
-      { srgb: '#F5B81D' },
-    ],
-    solid: '#AD7A03',
-    token: 'yellow-500 → yellow-300',
-  },
-  tangerine: {
-    label: '暖橙',
-    series: 'ud2',
-    stops: [
-      { srgb: '#C25705' },
-      { srgb: '#FF9D4C' },
-    ],
-    solid: '#C25705',
-    token: 'orange-500 → orange-300',
-  },
-  neutral: {
-    label: '中性灰',
-    series: 'ud2',
-    stops: [
-      { srgb: '#8F959E' },
-      { srgb: '#646A73' },
-    ],
-    solid: '#646A73',
-    gradientAngle: 180,
-    token: 'grey-500 → grey-600',
-  },
+  aurora: ud2('飞书蓝', ['#1456F0', '#5083FB'], '#1456F0', 'blue-600 → blue-400'),
+  ocean: ud2('蓝绿', ['#336DF4', '#5CD168'], '#336DF4', 'blue-500 → green-300'),
+  grape: ud2('靛青', ['#5B65F5', '#25B0E7'], '#5B65F5', 'indigo-500 → wathet-350'),
+  purplePink: ud2('紫粉', ['#8D55ED', '#E59CE5'], '#7A35F0', 'purple-500 → violet-300'),
+  magenta: ud2('粉紫', ['#BF3DBF', '#E59CE5'], '#BF3DBF', 'violet-500 → violet-300'),
+  rose: ud2('红粉', ['#E22E28', '#F598CC'], '#CC398C', 'red-500 → carmine-300'),
+  sunset: ud2('红橙', ['#F54A45', '#FF9D4C'], '#E22E28', 'red-400 → orange-300'),
+  olive: ud2('绿黄', ['#258832', '#A2C10B'], '#258832', 'green-500 → lime-300'),
+  lime: ud2('绿青', ['#258832', '#25B0E7'], '#258832', 'green-500 → wathet-350'),
+  turquoise: ud2('青绿', ['#0F8575', '#28C4AE'], '#0F8575', 'turquoise-500'),
+  citron: ud2('柠绿', ['#6B7F06', '#A2C10B'], '#6B7F06', 'lime-500 → lime-300'),
+  amber: ud2('琥珀黄', ['#AD7A03', '#F5B81D'], '#AD7A03', 'yellow-500 → yellow-300'),
+  tangerine: ud2('暖橙', ['#C25705', '#FF9D4C'], '#C25705', 'orange-500 → orange-300'),
+  neutral: ud2('中性灰', ['#8F959E', '#646A73'], '#646A73', 'grey-500 → grey-600', 180),
 
   // --- 飞书旧版 (UD 1.0, V5-V6) ---
-  deepBlue: {
-    label: '深蓝',
-    series: 'ud1',
-    stops: [
-      { srgb: '#407AFF' },
-      { srgb: '#2763F0' },
-    ],
-    solid: '#3370FF',
-    gradientAngle: 180,
-    token: 'B500 #3370FF',
-  },
-  violet: {
-    label: '紫色',
-    series: 'ud1',
-    stops: [
-      { srgb: '#925AF6' },
-      { srgb: '#7D32FF' },
-    ],
-    solid: '#7F3BF5',
-    gradientAngle: 180,
-    token: 'P500 #7F3BF5',
-  },
-  mint: {
-    label: '薄荷',
-    series: 'ud1',
-    stops: [
-      { srgb: '#01D9BC' },
-      { srgb: '#01BFA5' },
-    ],
-    solid: '#04B49C',
-    gradientAngle: 180,
-    token: 'T600 #04B49C',
-  },
-  green: {
-    label: '绿色',
-    series: 'ud1',
-    stops: [
-      { srgb: '#4CD23D' },
-      { srgb: '#2EA121' },
-    ],
-    solid: '#2EA121',
-    gradientAngle: 180,
-    token: 'G600 #2EA121',
-  },
-  limeGreen: {
-    label: '柠绿',
-    series: 'ud1',
-    stops: [
-      { srgb: '#A9C718' },
-      { srgb: '#8FAC02' },
-    ],
-    solid: '#8FAC02',
-    gradientAngle: 180,
-    token: 'L600 #8FAC02',
-  },
-  yellow: {
-    label: '黄色',
-    series: 'ud1',
-    stops: [
-      { srgb: '#F5B81D' },
-      { srgb: '#DC9B04' },
-    ],
-    solid: '#DC9B04',
-    gradientAngle: 180,
-    token: 'Y600 #DC9B04',
-  },
-  orange: {
-    label: '暖橙',
-    series: 'ud1',
-    stops: [
-      { srgb: '#FF9E2F' },
-      { srgb: '#F18001' },
-    ],
-    solid: '#DE7802',
-    gradientAngle: 180,
-    token: 'O600 #DE7802',
-  },
-  carmine: {
-    label: '玫红',
-    series: 'ud1',
-    stops: [
-      { srgb: '#F549A8' },
-      { srgb: '#F01D94' },
-    ],
-    solid: '#F01D94',
-    gradientAngle: 180,
-    token: 'C500 #F01D94',
-  },
-  gray: {
-    label: '灰色',
-    series: 'ud1',
-    stops: [
-      { srgb: '#D5D8DC' },
-      { srgb: '#B5B9BF' },
-    ],
-    solid: '#8F959E',
-    gradientAngle: 180,
-    token: 'Anon Gray / N500',
-  },
+  deepBlue: ud1('深蓝', ['#407AFF', '#2763F0'], '#3370FF', 'B500 #3370FF'),
+  violet: ud1('紫色', ['#925AF6', '#7D32FF'], '#7F3BF5', 'P500 #7F3BF5'),
+  mint: ud1('薄荷', ['#01D9BC', '#01BFA5'], '#04B49C', 'T600 #04B49C'),
+  green: ud1('绿色', ['#4CD23D', '#2EA121'], '#2EA121', 'G600 #2EA121'),
+  limeGreen: ud1('柠绿', ['#A9C718', '#8FAC02'], '#8FAC02', 'L600 #8FAC02'),
+  yellow: ud1('黄色', ['#F5B81D', '#DC9B04'], '#DC9B04', 'Y600 #DC9B04'),
+  orange: ud1('暖橙', ['#FF9E2F', '#F18001'], '#DE7802', 'O600 #DE7802'),
+  carmine: ud1('玫红', ['#F549A8', '#F01D94'], '#F01D94', 'C500 #F01D94'),
+  gray: ud1('灰色', ['#D5D8DC', '#B5B9BF'], '#8F959E', 'Anon Gray / N500'),
 
   // --- Oncall 彩虹渐变预设 ---
-  oncallRed: {
-    label: '红 · P0',
-    series: 'oncall',
-    stops: [
-      { srgb: '#FF0101' },
-      { srgb: '#FF758F' },
-    ],
-    midStop: { srgb: '#FF4453' },
-    solid: '#FF3B4B',
-    gradientAngle: 135,
-    defaultBadge: 'P0',
-  },
-  oncallOrange: {
-    label: '橙 · P1',
-    series: 'oncall',
-    stops: [
-      { srgb: '#FF7228' },
-      { srgb: '#FFC88B' },
-    ],
-    solid: '#FF9B57',
-    gradientAngle: 135,
-    defaultBadge: 'P1',
-  },
-  oncallYellow: {
-    label: '黄 · P2',
-    series: 'oncall',
-    stops: [
-      { srgb: '#FFC82B' },
-      { srgb: '#FEDC97' },
-    ],
-    solid: '#FFD261',
-    gradientAngle: 135,
-    defaultBadge: 'P2',
-  },
-  oncallGreen: {
-    label: '绿 · P3',
-    series: 'oncall',
-    stops: [
-      { srgb: '#16B853' },
-      { srgb: '#7CE89E' },
-    ],
-    solid: '#3CD074',
-    gradientAngle: 135,
-    defaultBadge: 'P3',
-  },
-  oncallCyan: {
-    label: '青 · 蓝绿',
-    series: 'oncall',
-    stops: [
-      { srgb: '#00B5C8' },
-      { srgb: '#76E8F0' },
-    ],
-    solid: '#2CD0DF',
-    gradientAngle: 135,
-    defaultBadge: 'ON',
-  },
-  oncallBlue: {
-    label: '蓝 · 飞书蓝',
-    series: 'oncall',
-    stops: [
-      { srgb: '#2970FF' },
-      { srgb: '#88BAFF' },
-    ],
-    solid: '#5291FF',
-    gradientAngle: 135,
-    defaultBadge: 'OK',
-  },
-  oncallPurple: {
-    label: '紫 · 紫罗兰',
-    series: 'oncall',
-    stops: [
-      { srgb: '#7B4DFF' },
-      { srgb: '#C49EFF' },
-    ],
-    solid: '#9D73FF',
-    gradientAngle: 135,
-    defaultBadge: 'SR',
-  },
-  oncallPink: {
-    label: '粉 · 玫红',
-    series: 'oncall',
-    stops: [
-      { srgb: '#F0388C' },
-      { srgb: '#FF9CC8' },
-    ],
-    solid: '#F768A9',
-    gradientAngle: 135,
-  },
-  oncallSlate: {
-    label: '灰 · 冷静灰',
-    series: 'oncall',
-    stops: [
-      { srgb: '#64748B' },
-      { srgb: '#B8C4D4' },
-    ],
-    solid: '#8C9BB0',
-    gradientAngle: 135,
-  },
+  oncallRed: oncall('红 · P0', ['#FF0101', '#FF758F'], '#FF3B4B', 'P0', '#FF4453'),
+  oncallOrange: oncall('橙 · P1', ['#FF7228', '#FFC88B'], '#FF9B57', 'P1'),
+  oncallYellow: oncall('黄 · P2', ['#FFC82B', '#FEDC97'], '#FFD261', 'P2'),
+  oncallGreen: oncall('绿 · P3', ['#16B853', '#7CE89E'], '#3CD074', 'P3'),
+  oncallCyan: oncall('青 · 蓝绿', ['#00B5C8', '#76E8F0'], '#2CD0DF', 'ON'),
+  oncallBlue: oncall('蓝 · 飞书蓝', ['#2970FF', '#88BAFF'], '#5291FF', 'OK'),
+  oncallPurple: oncall('紫 · 紫罗兰', ['#7B4DFF', '#C49EFF'], '#9D73FF', 'SR'),
+  oncallPink: oncall('粉 · 玫红', ['#F0388C', '#FF9CC8'], '#F768A9'),
+  oncallSlate: oncall('灰 · 冷静灰', ['#64748B', '#B8C4D4'], '#8C9BB0'),
 })
 
 export type AvatarStyle = keyof typeof AVATAR_STYLES

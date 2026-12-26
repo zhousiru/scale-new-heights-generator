@@ -15,6 +15,32 @@ import {
 
 export type PaletteTab = 'ud2' | 'ud1' | 'oncall' | 'custom'
 
+export function usesSingleCustomColor(mode: AvatarMode, solidFill: boolean): boolean {
+  return mode === 'outline' || (mode === 'fill' && solidFill)
+}
+
+const ONCALL_TABS: readonly { id: PaletteTab; label: string }[] = [
+  { id: 'oncall', label: '彩虹预设' },
+  { id: 'custom', label: '自定义' },
+]
+
+const FEISHU_TABS: readonly { id: PaletteTab; label: string }[] = [
+  { id: 'ud2', label: '新版' },
+  { id: 'ud1', label: '旧版' },
+  { id: 'custom', label: '自定义' },
+]
+
+const PRESETS_BY_SERIES = {
+  ud2: UD2_AVATAR_STYLES,
+  ud1: UD1_AVATAR_STYLES,
+  oncall: ONCALL_AVATAR_STYLES,
+} as const
+
+const FILL_STYLE_OPTIONS = [
+  { solid: false, label: '渐变' },
+  { solid: true, label: '纯色' },
+] as const
+
 interface AvatarPalettePickerProps {
   mode: AvatarMode
   style: AvatarStyle
@@ -46,28 +72,13 @@ export function AvatarPalettePicker({
 }: AvatarPalettePickerProps) {
   const isOncall = mode === 'oncall'
   const isCustom = tab === 'custom'
-  const tabs: { id: PaletteTab; label: string }[] = isOncall
-    ? [
-        { id: 'oncall', label: '彩虹预设' },
-        { id: 'custom', label: '自定义' },
-      ]
-    : [
-        { id: 'ud2', label: '新版' },
-        { id: 'ud1', label: '旧版' },
-        { id: 'custom', label: '自定义' },
-      ]
-
-  const presets =
-    tab === 'oncall'
-      ? ONCALL_AVATAR_STYLES
-      : tab === 'ud1'
-        ? UD1_AVATAR_STYLES
-        : UD2_AVATAR_STYLES
+  const tabs = isOncall ? ONCALL_TABS : FEISHU_TABS
+  const presets = isCustom ? UD2_AVATAR_STYLES : PRESETS_BY_SERIES[tab]
 
   const activePreset = AVATAR_STYLES[style]
   const startHex = customColors[0] ?? (mode === 'outline' || solidFill ? activePreset.solid : activePreset.stops[0].srgb)
   const endHex = customColors[1] ?? activePreset.stops[1].srgb
-  const singleColorCustom = mode === 'outline' || (mode === 'fill' && solidFill)
+  const singleColorCustom = usesSingleCustomColor(mode, solidFill)
 
   return (
     <div className="avatar-palette">
@@ -164,42 +175,32 @@ export function AvatarPalettePicker({
 
           {mode === 'fill' && (
             <div className="avatar-segmented avatar-segmented-compact">
-              <button
-                type="button"
-                className={`avatar-segmented-item${!solidFill ? ' is-active' : ''}`}
-                aria-pressed={!solidFill}
-                onClick={() => onSolidFillChange(false)}
-              >
-                渐变
-              </button>
-              <button
-                type="button"
-                className={`avatar-segmented-item${solidFill ? ' is-active' : ''}`}
-                aria-pressed={solidFill}
-                onClick={() => onSolidFillChange(true)}
-              >
-                纯色
-              </button>
+              {FILL_STYLE_OPTIONS.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={`avatar-segmented-item${solidFill === item.solid ? ' is-active' : ''}`}
+                  aria-pressed={solidFill === item.solid}
+                  onClick={() => onSolidFillChange(item.solid)}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           )}
         </div>
       ) : (
-        <div
-          className={`avatar-swatch-grid${isOncall ? ' is-oncall' : ''}`}
-        >
-          {presets.map((preset) => {
-            const isSelected = customColors.length === 0 && style === preset.id
-            return (
-              <AvatarSwatchButton
-                key={preset.id}
-                preset={preset}
-                mode={mode}
-                solidFill={solidFill}
-                isSelected={isSelected}
-                onSelect={() => onStyleSelect(preset.id)}
-              />
-            )
-          })}
+        <div className={`avatar-swatch-grid${isOncall ? ' is-oncall' : ''}`}>
+          {presets.map((preset) => (
+            <AvatarSwatchButton
+              key={preset.id}
+              preset={preset}
+              mode={mode}
+              solidFill={solidFill}
+              isSelected={customColors.length === 0 && style === preset.id}
+              onSelect={() => onStyleSelect(preset.id)}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -224,48 +225,37 @@ function AvatarSwatchButton({
   const tooltip = preset.token
     ? `${preset.label} · ${preset.token}`
     : `${preset.label} (${preset.stops[0].srgb} → ${preset.stops[1].srgb})`
-
-  if (mode === 'oncall') {
-    const shortBadge = preset.defaultBadge ?? ''
-    return (
-      <button
-        type="button"
-        className={`avatar-swatch avatar-swatch-oncall${isSelected ? ' is-selected' : ''}`}
-        style={{ '--avatar-swatch-bg': gradientCss } as CSSProperties}
-        title={tooltip}
-        aria-label={preset.label}
-        aria-pressed={isSelected}
-        onClick={onSelect}
-      >
-        <svg className="avatar-oncall-ring-svg" viewBox="0 0 1024 1024" aria-hidden="true">
-          <path d={ONCALL_BUBBLE_SVG_PATH} fill="#ffffff" fillRule="evenodd" />
-        </svg>
-        {shortBadge ? <span className="avatar-swatch-badge">{shortBadge}</span> : null}
-      </button>
-    )
-  }
-
-  const swatchBg =
-    mode === 'outline'
-      ? '#ffffff'
-      : solidFill
-        ? preset.solid
-        : gradientCss
-
-  const shapeClass = mode === 'outline' ? ' avatar-swatch-outline' : ''
+  const isOncall = mode === 'oncall'
+  const variantClass = isOncall
+    ? ' avatar-swatch-oncall'
+    : mode === 'outline'
+      ? ' avatar-swatch-outline'
+      : ''
+  const swatchStyle: CSSProperties = isOncall
+    ? ({ '--avatar-swatch-bg': gradientCss } as CSSProperties)
+    : ({
+        '--avatar-swatch-bg': mode === 'outline' ? '#ffffff' : solidFill ? preset.solid : gradientCss,
+        '--avatar-swatch-solid': preset.solid,
+      } as CSSProperties)
 
   return (
     <button
       type="button"
-      className={`avatar-swatch${shapeClass}${isSelected ? ' is-selected' : ''}`}
-      style={{
-        '--avatar-swatch-bg': swatchBg,
-        '--avatar-swatch-solid': preset.solid,
-      } as CSSProperties}
+      className={`avatar-swatch${variantClass}${isSelected ? ' is-selected' : ''}`}
+      style={swatchStyle}
       title={tooltip}
       aria-label={preset.label}
       aria-pressed={isSelected}
       onClick={onSelect}
-    />
+    >
+      {isOncall && (
+        <>
+          <svg className="avatar-oncall-ring-svg" viewBox="0 0 1024 1024" aria-hidden="true">
+            <path d={ONCALL_BUBBLE_SVG_PATH} fill="#ffffff" fillRule="evenodd" />
+          </svg>
+          {preset.defaultBadge ? <span className="avatar-swatch-badge">{preset.defaultBadge}</span> : null}
+        </>
+      )}
+    </button>
   )
 }
