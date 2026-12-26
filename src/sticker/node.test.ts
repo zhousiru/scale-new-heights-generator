@@ -8,7 +8,8 @@ import {
 } from './node'
 import { normalizeStickerControls, type StickerFlavor } from './config/defaults'
 import { renderSticker } from './render/sticker'
-import { formatStickerText } from './render/wrap'
+import { measureSquareGlyph } from './render/glyphMeasureFixtures'
+import { formatStickerLines } from './render/wrap'
 import type { RenderIcon, RenderResult } from './render/types'
 import { stickerFontDescriptor } from './render/font'
 
@@ -150,21 +151,15 @@ it('renders 300 characters on multiple lines without allocating giant canvases',
   expect(Math.max(...sizes.map(([width, height]) => width * height))).toBeLessThan(12_000_000)
 })
 
-it('renders long single-line text WYSIWYG on one line, and wraps into a near-square PNG when formatted with formatStickerText', async () => {
+it('renders long single-line text WYSIWYG on one line, and wraps into a near-square PNG when formatted with formatStickerLines', async () => {
   const longText = '今天天气真不错我们一起去吃火锅吧'
   const unwrapped = pngSize(await renderStickerToBuffer(longText, { loadIcon: false }))
-  const formattedText = formatStickerText(longText, {
+  const formattedText = formatStickerLines(longText, {
     fontSize: 220,
     letterSpacing: -8,
     lineHeight: 1,
-    measureGlyph: (_grapheme, fontSize) => ({
-      advanceWidth: fontSize,
-      left: 0,
-      right: fontSize,
-      ascent: fontSize * 0.8,
-      descent: fontSize * 0.2,
-    }),
-  })
+    measureGlyph: measureSquareGlyph,
+  }).join('\n')
   const wrapped = pngSize(
     await renderStickerToBuffer({ text: formattedText, peak: false }, { loadIcon: false }),
   )

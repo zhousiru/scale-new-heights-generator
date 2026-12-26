@@ -1,26 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import {
+  fullwidthClosingPunctuation,
+  fullwidthOpeningPunctuation,
+} from './glyphMeasureFixtures'
 import { classifyCjkPunctuation, resolvePunctuationMetrics } from './punctuation'
 import type { GlyphMeasurement } from './types'
-
-function fullwidthClosing(fontSize: number): GlyphMeasurement {
-  return {
-    advanceWidth: fontSize,
-    left: -fontSize * 0.15,
-    right: fontSize * 0.36,
-    ascent: fontSize * 0.7,
-    descent: fontSize * 0.05,
-  }
-}
-
-function fullwidthOpening(fontSize: number): GlyphMeasurement {
-  return {
-    advanceWidth: fontSize,
-    left: -fontSize * 0.62,
-    right: fontSize * 0.88,
-    ascent: fontSize * 0.7,
-    descent: fontSize * 0.05,
-  }
-}
 
 describe('classifyCjkPunctuation', () => {
   it('classifies closing, opening, and symmetric punctuation accurately', () => {
@@ -40,7 +24,7 @@ describe('resolvePunctuationMetrics', () => {
   const fontSize = 220
 
   it('trims excess trailing bearing on closing fullwidth punctuation without clipping ink', () => {
-    const measurement = fullwidthClosing(fontSize)
+    const measurement = fullwidthClosingPunctuation(fontSize)
     const inkWidth = measurement.right + measurement.left
     const optical = resolvePunctuationMetrics('，', measurement, fontSize, '高', '峰')
 
@@ -50,8 +34,8 @@ describe('resolvePunctuationMetrics', () => {
   })
 
   it('tightens consecutive punctuation pairs like ）， and 。“', () => {
-    const closing = fullwidthClosing(fontSize)
-    const opening = fullwidthOpening(fontSize)
+    const closing = fullwidthClosingPunctuation(fontSize)
+    const opening = fullwidthOpeningPunctuation(fontSize)
 
     const normalPeriod = resolvePunctuationMetrics('。', closing, fontSize, '甲', '乙')
     const pairedPeriod = resolvePunctuationMetrics('。', closing, fontSize, '甲', '“')
@@ -64,7 +48,7 @@ describe('resolvePunctuationMetrics', () => {
   })
 
   it('shifts opening punctuation left to remove leading whitespace gap', () => {
-    const measurement = fullwidthOpening(fontSize)
+    const measurement = fullwidthOpeningPunctuation(fontSize)
     const optical = resolvePunctuationMetrics('（', measurement, fontSize, '甲', '乙')
 
     expect(optical.offsetX).toBeLessThan(-fontSize * 0.3)

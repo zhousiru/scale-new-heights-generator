@@ -5,6 +5,7 @@ import { Button } from '../../shared/ui/button'
 import { Textarea } from '../../shared/ui/input'
 import { cn } from '../../shared/utils/cn'
 import type { StickerFlavor } from '../config/defaults'
+import { measureGlyphOnContext } from '../render/font'
 import type { GlyphMeasurement } from '../render/types'
 import { formatStickerLines } from '../render/wrap'
 import {
@@ -61,22 +62,12 @@ function measureStickerUiGlyph(
     }
   }
 
-  context.font = stickerUiFontSpec(flavor, fontSize, grapheme)
-  context.textBaseline = 'alphabetic'
-
-  const metrics = context.measureText(grapheme)
-  const left = metrics.actualBoundingBoxLeft || 0
-  const right = metrics.actualBoundingBoxRight || metrics.width
-  const ascent = metrics.actualBoundingBoxAscent || fontSize * 0.82
-  const descent = metrics.actualBoundingBoxDescent || fontSize * 0.18
-
-  return {
-    advanceWidth: metrics.width || right + left || fontSize,
-    left,
-    right,
-    ascent,
-    descent,
-  }
+  return measureGlyphOnContext(
+    context,
+    stickerUiFontSpec(flavor, fontSize, grapheme),
+    grapheme,
+    fontSize,
+  )
 }
 
 function createStickerUiMeasureOptions(

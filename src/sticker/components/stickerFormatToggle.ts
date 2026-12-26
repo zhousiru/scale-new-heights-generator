@@ -1,6 +1,6 @@
-import { formatStickerLines, type WrapStickerTextOptions } from '../render/wrap'
+import { formatStickerLines, type FormatStickerLinesOptions } from '../render/wrap'
 
-export type StickerFormatMeasureOptions = Omit<WrapStickerTextOptions, 'forceRewrap'>
+export type StickerFormatMeasureOptions = FormatStickerLinesOptions
 
 export interface StickerFormatSnapshot {
   text: string

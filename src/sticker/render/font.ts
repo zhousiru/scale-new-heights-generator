@@ -206,15 +206,13 @@ export async function ensureStickerFontLoaded(
   await promise
 }
 
-export function measureGlyphWithCanvas(
+export function measureGlyphOnContext(
+  context: Pick<CanvasRenderingContext2D, 'font' | 'textBaseline' | 'measureText'>,
+  font: string,
   grapheme: string,
   fontSize: number,
-  flavor: StickerFlavor,
 ): GlyphMeasurement {
-  const canvas = measurementCanvas ?? createRuntimeCanvas(1, 1)
-  measurementCanvas = canvas
-  const context = getContext(canvas)
-  context.font = fontSpec(flavor, fontSize, grapheme)
+  context.font = font
   context.textBaseline = 'alphabetic'
 
   const metrics = context.measureText(grapheme)
@@ -230,4 +228,19 @@ export function measureGlyphWithCanvas(
     ascent,
     descent,
   }
+}
+
+export function measureGlyphWithCanvas(
+  grapheme: string,
+  fontSize: number,
+  flavor: StickerFlavor,
+): GlyphMeasurement {
+  const canvas = measurementCanvas ?? createRuntimeCanvas(1, 1)
+  measurementCanvas = canvas
+  return measureGlyphOnContext(
+    getContext(canvas),
+    fontSpec(flavor, fontSize, grapheme),
+    grapheme,
+    fontSize,
+  )
 }

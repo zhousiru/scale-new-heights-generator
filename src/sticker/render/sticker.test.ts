@@ -9,6 +9,7 @@ import {
 import { fontSpec, stickerFontDescriptor, usesFeatureFont, usesFeatureFontForRendering } from './font'
 import { findOpaqueBounds } from './canvas'
 import { computeIconBox } from './glyphs'
+import { createFullwidthPunctMeasure } from './glyphMeasureFixtures'
 import { splitGraphemes } from '../../shared/render/input'
 import { IDENTITY_GLYPH_TRANSFORM, type GlyphMeasurement } from './types'
 
@@ -311,33 +312,13 @@ describe('createStickerLayout', () => {
   })
 
   it('optically compresses fullwidth CJK punctuation when compressPunctuation is enabled and keeps raw advances when disabled', () => {
-    const measureWithFullwidthPunct = (grapheme: string, fontSize: number): GlyphMeasurement => {
-      if (/^[，。、！？：；）】》」』”’]$/u.test(grapheme)) {
-        return {
-          advanceWidth: fontSize,
-          left: -fontSize * 0.15,
-          right: fontSize * 0.36,
-          ascent: fontSize * 0.72,
-          descent: fontSize * 0.08,
-        }
-      }
-      if (/^[（【《「『“‘]$/u.test(grapheme)) {
-        return {
-          advanceWidth: fontSize,
-          left: -fontSize * 0.62,
-          right: fontSize * 0.88,
-          ascent: fontSize * 0.72,
-          descent: fontSize * 0.08,
-        }
-      }
-      return {
-        advanceWidth: fontSize,
-        left: -fontSize * 0.04,
-        right: fontSize * 0.96,
-        ascent: fontSize * 0.78,
-        descent: fontSize * 0.12,
-      }
-    }
+    const measureWithFullwidthPunct = createFullwidthPunctMeasure((_grapheme, fontSize) => ({
+      advanceWidth: fontSize,
+      left: -fontSize * 0.04,
+      right: fontSize * 0.96,
+      ascent: fontSize * 0.78,
+      descent: fontSize * 0.12,
+    }))
 
     const compressed = createStickerLayout('甲。“乙”（丙），丁！', {
       fontSize: 220,
