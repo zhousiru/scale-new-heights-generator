@@ -115,28 +115,46 @@
 }
 
 .sticker-text-field.has-format-action .sticker-text-input {
-  padding-block-end: 2.375rem;
+  padding-block-end: 1.75rem;
 }
 
 .sticker-text-actions {
   position: absolute;
-  inset-block-end: 0.375rem;
+  inset-block-end: 0.25rem;
   inset-inline-end: 0.375rem;
   z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.125rem;
-  border-radius: calc(var(--radius) - 0.125rem);
-  background: color-mix(in oklab, var(--background) 82%, transparent);
+  border-radius: calc(var(--radius) - 0.25rem);
+  background: color-mix(in oklab, var(--background) 85%, transparent);
   backdrop-filter: blur(6px);
 }
 
 .sticker-text-action {
   gap: 0.25rem;
-  min-block-size: 1.5rem;
-  padding: 0.125rem 0.4375rem;
+  min-block-size: 0;
+  padding: 0.125rem 0.375rem;
+  border: 0;
+  border-radius: calc(var(--radius) - 0.25rem);
+  color: var(--muted-foreground);
   font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+.sticker-text-action:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--accent);
+}
+
+.sticker-text-action.ui-button-active {
+  color: var(--primary);
+  background: var(--control-active-bg);
+}
+
+.sticker-text-action.ui-button-active:hover:not(:disabled) {
+  color: var(--primary);
+  background: var(--control-active-hover-bg);
 }
 
 .field {

@@ -238,7 +238,7 @@ export function StickerControlsPanel({
           <div className="sticker-text-actions">
             <Button
               className="sticker-text-action"
-              variant="secondary"
+              variant="ghost"
               size="sm"
               type="button"
               active={isFormatActive}
@@ -251,7 +251,7 @@ export function StickerControlsPanel({
               }
               onClick={() => void handleToggleFormat()}
             >
-              <Icon icon="tabler:text-wrap" width={14} height={14} aria-hidden="true" />
+              <Icon icon="tabler:text-wrap" width={13} height={13} aria-hidden="true" />
               一键排版
             </Button>
           </div>
