@@ -165,6 +165,35 @@ it('auto-wraps long single-line text into a near-square PNG unless autoWrap is d
   expect(wrapped.height).toBeGreaterThan(unwrapped.height * 2)
 })
 
+it('respects explicit newlines in Node rendering without implicit re-wrapping', async () => {
+  const twoLongLines = '今天天气真不错我们一起去吃火锅吧\n顺便再买两杯奶茶回来大家一起喝'
+  const withAutoWrap = pngSize(
+    await renderStickerToBuffer({ text: twoLongLines, autoWrap: true }, { loadIcon: false }),
+  )
+  const withoutAutoWrap = pngSize(
+    await renderStickerToBuffer({ text: twoLongLines, autoWrap: false }, { loadIcon: false }),
+  )
+
+  expect(withAutoWrap).toEqual(withoutAutoWrap)
+})
+
+it.each(['snh', 'bs'] as const)('%s renders CJK punctuation like 。 and 《》 visibly with optical compression', async (flavor) => {
+  const buffer = await renderStickerToBuffer(
+    { text: '甲。“乙”《丙》', flavor, icon: '', autoWrap: false, peak: false },
+    { loadIcon: false },
+  )
+  const plain = await renderStickerToBuffer(
+    { text: '甲乙丙', flavor, icon: '', autoWrap: false, peak: false },
+    { loadIcon: false },
+  )
+  const punctSize = pngSize(buffer)
+  const plainSize = pngSize(plain)
+
+  // 含 5 个全角标点时宽度明显大于 3 汉字，但光学挤压后远小于 8 个全角汉字宽度。
+  expect(punctSize.width).toBeGreaterThan(plainSize.width * 1.4)
+  expect(punctSize.width).toBeLessThan(plainSize.width * 2.3)
+})
+
 let icon: RenderIcon
 
 function render(text: string, flavor: StickerFlavor, mergeGradient: boolean, withIcon = true, angle = 90) {

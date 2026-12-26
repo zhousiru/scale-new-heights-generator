@@ -1,6 +1,7 @@
 import { splitGraphemes } from '../../shared/render/input'
 import type { StickerFlavor } from '../config/defaults'
 import { classifyGrapheme, type GraphemeKind } from './characters'
+import { resolvePunctuationMetrics } from './punctuation'
 import { wrapStickerText } from './wrap'
 import {
   IDENTITY_GLYPH_TRANSFORM,
@@ -163,7 +164,7 @@ function layoutLine(
   // 当前攀登单元起点的水平笔位；词内字母以此为参照计算 unitOffsetX。
   let unitStartX = 0
 
-  graphemes.forEach((grapheme) => {
+  graphemes.forEach((grapheme, index) => {
     const kind = classifyGrapheme(grapheme)
 
     if (kind === 'space') {
@@ -189,9 +190,17 @@ function layoutLine(
     }
 
     const measurement = options.measureGlyph(grapheme, options.fontSize)
+    const optical = resolvePunctuationMetrics(
+      grapheme,
+      measurement,
+      options.fontSize,
+      graphemes[index - 1],
+      graphemes[index + 1],
+    )
     const canSkew = !isEmojiGrapheme(grapheme)
+    const drawX = cursorX + optical.offsetX
     // 字母相对所属单元起点的水平偏移；CJK/Emoji 自成一个单元恒为 0。
-    const unitOffsetX = cursorX - unitStartX
+    const unitOffsetX = drawX - unitStartX
     const skewedBounds = measureSkewedGlyphBounds(
       measurement,
       canSkew ? options.verticalSkewDeg : 0,
@@ -201,19 +210,19 @@ function layoutLine(
     // 消除了原先每个字母各自以自身锚点倾斜导致的参差。
     const wordTiltY = canSkew ? verticalSkewTangent * unitOffsetX : 0
     const baselineY = getAlternatingOffset(unitIndex, options.alternatingOffset) + wordTiltY
-    const placementBounds = offsetBounds(skewedBounds, cursorX, baselineY)
+    const placementBounds = offsetBounds(skewedBounds, drawX, baselineY)
 
     placements.push({
       grapheme,
-      x: cursorX,
+      x: drawX,
       baselineY,
-      advanceWidth: measurement.advanceWidth,
+      advanceWidth: optical.advanceWidth,
       bounds: placementBounds,
       skew: canSkew,
     })
 
     bounds = bounds ? mergeBounds(bounds, placementBounds) : placementBounds
-    cursorX += measurement.advanceWidth + letterSpacing
+    cursorX += optical.advanceWidth + letterSpacing
     prevKind = kind
   })
 

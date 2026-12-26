@@ -6,7 +6,7 @@ import {
   isEmojiGrapheme,
   measureSkewedGlyphBounds,
 } from './layout'
-import { fontSpec, stickerFontDescriptor, usesFeatureFont } from './font'
+import { fontSpec, stickerFontDescriptor, usesFeatureFont, usesFeatureFontForRendering } from './font'
 import { findOpaqueBounds } from './canvas'
 import { computeIconBox } from './glyphs'
 import { splitGraphemes } from '../../shared/render/input'
@@ -39,10 +39,11 @@ describe('sticker font selection', () => {
     }
   })
 
-  it.each(['snh', 'bs'] as const)('uses the %s feature font for Chinese, Latin and digits without surrounding text', (flavor) => {
+  it.each(['snh', 'bs'] as const)('uses the %s feature font for Chinese, Latin, digits and CJK punctuation', (flavor) => {
     const { family } = stickerFontDescriptor(flavor)
-    for (const grapheme of ['高', '〇', 'A', '1']) {
+    for (const grapheme of ['高', '〇', 'A', '1', '。', '，', '“', '（']) {
       expect(fontSpec(flavor, 128, grapheme)).toMatch(`bold 128px "${family}",`)
+      expect(usesFeatureFontForRendering(grapheme)).toBe(true)
     }
     expect(fontSpec(flavor, 128, '🙂')).not.toContain(`"${family}"`)
   })
@@ -303,16 +304,81 @@ describe('createStickerLayout', () => {
       measureGlyph,
     })
 
-    expect(layout.lines).toEqual(['今天天气', '真不错我', '们一起去', '吃火锅吧'])
+    expect(layout.lines).toEqual(['今天天气', '真不错我们', '一起去吃', '火锅吧'])
     const width = layout.bounds.maxX - layout.bounds.minX
     const height = layout.bounds.maxY - layout.bounds.minY
     const aspect = width / height
     expect(aspect).toBeGreaterThan(0.75)
-    expect(aspect).toBeLessThan(1.35)
+    expect(aspect).toBeLessThan(1.45)
 
     // 每行内字符基线对齐（无上下 ±16 抖动），行距严格等于 fontSize * lineHeight。
     const distinctBaselines = Array.from(new Set(layout.placements.map((p) => p.baselineY)))
     expect(distinctBaselines).toEqual([0, 220, 440, 660])
+  })
+
+  it('respects explicit newlines even for long paragraphs when autoWrap is enabled', () => {
+    const line1 = '今天天气真不错我们一起去吃火锅吧'
+    const line2 = '顺便再买两杯奶茶回来大家一起喝'
+    const layout = createStickerLayout(`${line1}\n${line2}`, {
+      fontSize: 220,
+      letterSpacing: -8,
+      lineHeight: 1,
+      alternatingOffset: 16,
+      autoWrap: true,
+      autoFlat: true,
+      measureGlyph,
+    })
+
+    expect(layout.lines).toEqual([line1, line2])
+  })
+
+  it('optically compresses fullwidth CJK punctuation without colliding glyph ink bounds', () => {
+    const measureWithFullwidthPunct = (grapheme: string, fontSize: number): GlyphMeasurement => {
+      if (/^[，。、！？：；）】》」』”’]$/u.test(grapheme)) {
+        return {
+          advanceWidth: fontSize,
+          left: -fontSize * 0.15,
+          right: fontSize * 0.36,
+          ascent: fontSize * 0.72,
+          descent: fontSize * 0.08,
+        }
+      }
+      if (/^[（【《「『“‘]$/u.test(grapheme)) {
+        return {
+          advanceWidth: fontSize,
+          left: -fontSize * 0.62,
+          right: fontSize * 0.88,
+          ascent: fontSize * 0.72,
+          descent: fontSize * 0.08,
+        }
+      }
+      return {
+        advanceWidth: fontSize,
+        left: -fontSize * 0.04,
+        right: fontSize * 0.96,
+        ascent: fontSize * 0.78,
+        descent: fontSize * 0.12,
+      }
+    }
+
+    const layout = createStickerLayout('甲。“乙”（丙），丁！', {
+      fontSize: 220,
+      letterSpacing: -8,
+      alternatingOffset: 0,
+      autoWrap: false,
+      measureGlyph: measureWithFullwidthPunct,
+    })
+
+    // 11 个全角字符未挤压时宽度接近 11 * 212 ≈ 2332；光学挤压后显著收紧。
+    const width = layout.bounds.maxX - layout.bounds.minX
+    expect(width).toBeLessThan(1850)
+
+    // 相邻字形墨迹左缘与前字墨迹右缘互不重叠。
+    for (let i = 1; i < layout.placements.length; i += 1) {
+      expect(layout.placements[i].bounds.minX).toBeGreaterThan(
+        layout.placements[i - 1].bounds.maxX,
+      )
+    }
   })
 
   it('auto-disables vertical jitter for manual multi-line text when autoFlat is enabled', () => {

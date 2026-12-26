@@ -1,5 +1,10 @@
 import type { StickerFlavor } from '../config/defaults'
-import { ensureStickerFontLoaded, stickerFontDescriptor } from '../render/font'
+import { CANVAS_FONT_FAMILIES } from '../config/fonts'
+import {
+  ensureStickerFontLoaded,
+  stickerFontDescriptor,
+  usesFeatureFontForRendering,
+} from '../render/font'
 import { withFontLoadTimeout, type FontFaceSource } from '../render/fontFace'
 
 interface FontStylesheet {
@@ -34,6 +39,22 @@ export function loadStickerFontSources(flavor: StickerFlavor): Promise<FontFaceS
 /** 编辑区和预设菜单优先使用 CDN 字体，本地整库作为回退。 */
 export function stickerUiFontFamily(flavor: StickerFlavor): string {
   return `"${FONT_STYLESHEETS[flavor].family}", "${stickerFontDescriptor(flavor).localFamily}", sans-serif`
+}
+
+/** 供主线程「一键排版」测量字宽使用的字体声明，与 Worker 渲染字体链路保持一致。 */
+export function stickerUiFontSpec(
+  flavor: StickerFlavor,
+  fontSize: number,
+  grapheme?: string,
+): string {
+  const { localFamily, weight } = stickerFontDescriptor(flavor)
+  const families = [
+    ...(usesFeatureFontForRendering(grapheme)
+      ? [`"${FONT_STYLESHEETS[flavor].family}"`, `"${localFamily}"`]
+      : []),
+    ...CANVAS_FONT_FAMILIES.map((name) => `"${name}"`),
+  ].join(', ')
+  return `normal ${weight} ${fontSize}px ${families}`
 }
 
 export async function ensureStickerUiFontLoaded(flavor: StickerFlavor, text: string): Promise<void> {

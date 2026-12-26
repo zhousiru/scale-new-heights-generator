@@ -1,41 +1,58 @@
 import { splitGraphemes } from '../../shared/render/input'
 import { classifyGrapheme, type GraphemeKind } from './characters'
+import { resolvePunctuationMetrics } from './punctuation'
 import type { GlyphMeasurement } from './types'
 
 /** 单行触发智能换行的最大宽度相对字号的倍率（6 个汉字以内保持单行） */
 const SINGLE_LINE_MAX_WIDTH_RATIO = 6.5
-/** 已含手动换行时触发再次折行的最大宽高比 */
-const MULTI_LINE_MAX_ASPECT_RATIO = 2.8
 /** 目标近似正方形表情包的理想宽高比（略偏横构图视觉更自然） */
 const TARGET_ASPECT_RATIO = 1.25
 /** 尽量避免折出过窄碎行的最小行宽相对字号倍率 */
 const MIN_PREFERRED_LINE_WIDTH_RATIO = 2.5
+/** 行尾恰好落在句读标点后的轻微奖励，帮助在自然停顿处断行 */
+const CLAUSE_BREAK_DP_BONUS = 0.08
+const CLAUSE_BREAK_LAYOUT_BONUS = 0.04
 
 /** 避头标点：不单独落在新行行首，优先贴合前一个单元 */
 const CLOSING_PUNCTUATION = /^[，。、！？：；）】》」』”’…—·.,!?;:\])}%‰℃℉~～]+$/u
 /** 避尾标点：不单独留在行尾，优先贴合后一个单元 */
 const OPENING_PUNCTUATION = /^[（【《「『“‘[({¥$￥]+$/u
+/** 句读停顿标点：断行落在此类标点之后更符合中文阅读习惯 */
+const CLAUSE_END_PUNCTUATION = /[，。、！？：；,!?;:]$/u
+/** 英文标点结尾：合并手动换行的拉丁行时需补空格 */
+const ASCII_PAUSE_END = /[.,!?;:]$/u
 
 export interface WrapStickerTextOptions {
   fontSize: number
   letterSpacing: number
   lineHeight: number
   measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement
+  /**
+   * 显式强制重新排版（供「一键排版」按钮调用）：
+   * 会先合并手动换行，再按分词与实际字宽重新折行。
+   * 默认 false：文本一旦包含显式换行分隔多行，即 100% 尊重用户手动换行。
+   */
+  forceRewrap?: boolean
 }
 
 interface RawRun {
   text: string
+  graphemes: string[]
+  advances: number[]
   width: number
   kind: GraphemeKind
-  graphemeCount: number
 }
 
 interface WrapItem {
   text: string
+  graphemes: string[]
+  advances: number[]
   width: number
   leadingSpaceText: string
   /** 与前一个 item 处在同一行时的水平间隔（含 letterSpacing 或空格宽度） */
   gapBefore: number
+  /** 该单元结尾是否落在句读标点上 */
+  endsWithPause: boolean
 }
 
 interface PreparedParagraph {
@@ -48,13 +65,28 @@ interface PreparedParagraph {
 interface PartitionResult {
   lines: string[]
   widths: number[]
+  pauseBreaks: number
+}
+
+let zhWordSegmenter: Intl.Segmenter | null | undefined
+
+function getZhWordSegmenter(): Intl.Segmenter | null {
+  if (zhWordSegmenter === undefined) {
+    zhWordSegmenter =
+      typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+        ? new Intl.Segmenter('zh-CN', { granularity: 'word' })
+        : null
+  }
+  return zhWordSegmenter
 }
 
 /**
- * 将贴纸文本按实际字形宽度智能折行成近似正方形的均衡多行：
+ * 将贴纸文本按中文分词与实际字形宽度智能折行成近似正方形的均衡多行：
  * - 短文本保持单行；
- * - 显式换行符（`\n`）始终被尊重，不会跨段合并；
- * - 过长的单行或过宽的多行段落会自动折行并避免孤立短尾行和标点悬空。
+ * - 默认模式下，文本包含显式换行（`\n`）分隔多行时 100% 尊重用户手动换行，不再静默重排；
+ * - 传入 `forceRewrap: true`（或调用 `formatStickerLines`）时，将多行合并后按词重新排版；
+ * - 中文按 `Intl.Segmenter('zh-CN', { granularity: 'word' })` 保持词语完整，并遵循标点避头尾规则；
+ * - 单个超长不可分单元（如长 URL / 无空格英文串）自动退化为按字素拆分，避免单行溢出。
  */
 export function wrapStickerText(text: string, options: WrapStickerTextOptions): string[] {
   const paragraphs = text.split(/\r\n|\r|\n/)
@@ -62,41 +94,102 @@ export function wrapStickerText(text: string, options: WrapStickerTextOptions): 
   const lineSpacing = Math.max(1, fontSize * options.lineHeight)
   const singleLineThreshold = fontSize * SINGLE_LINE_MAX_WIDTH_RATIO
 
-  const prepared = paragraphs.map((paragraph) =>
-    prepareParagraph(paragraph, fontSize, options.letterSpacing, options.measureGlyph, singleLineThreshold),
+  if (options.forceRewrap) {
+    const flattened = flattenStickerParagraphs(paragraphs)
+    if (flattened.length === 0) {
+      return paragraphs
+    }
+    const prepared = prepareParagraph(
+      flattened,
+      fontSize,
+      options.letterSpacing,
+      lineSpacing,
+      options.measureGlyph,
+      singleLineThreshold,
+    )
+    if (prepared.items.length === 0 || prepared.rawWidth <= singleLineThreshold) {
+      return [flattened]
+    }
+    return wrapSingleParagraph(prepared, fontSize, lineSpacing)
+  }
+
+  const nonEmptyIndices: number[] = []
+  for (let i = 0; i < paragraphs.length; i += 1) {
+    if (paragraphs[i].trim().length > 0) {
+      nonEmptyIndices.push(i)
+    }
+  }
+
+  if (nonEmptyIndices.length === 0) {
+    return paragraphs
+  }
+
+  // 用户已通过显式换行分隔多行时，100% 尊重手动换行，不做静默自动重排。
+  if (nonEmptyIndices.length > 1) {
+    return paragraphs
+  }
+
+  const targetIndex = nonEmptyIndices[0]
+  const prepared = prepareParagraph(
+    paragraphs[targetIndex],
+    fontSize,
+    options.letterSpacing,
+    lineSpacing,
+    options.measureGlyph,
+    singleLineThreshold,
   )
 
-  const firstNonEmpty = prepared.findIndex((p) => p.items.length > 0)
-  if (firstNonEmpty === -1) {
-    return paragraphs
-  }
-  const lastNonEmpty = prepared.findLastIndex((p) => p.items.length > 0)
-  const nonEmptyCount = prepared.filter((p) => p.items.length > 0).length
-
-  const maxRawWidth = prepared.reduce(
-    (max, p) => (p.items.length > 0 ? Math.max(max, p.rawWidth) : max),
-    0,
-  )
-  if (maxRawWidth <= singleLineThreshold) {
+  if (prepared.items.length === 0 || prepared.rawWidth <= singleLineThreshold) {
     return paragraphs
   }
 
-  if (nonEmptyCount === 1) {
-    const wrapped = wrapSingleParagraph(prepared[firstNonEmpty], fontSize, lineSpacing)
-    return [
-      ...paragraphs.slice(0, firstNonEmpty),
-      ...wrapped,
-      ...paragraphs.slice(firstNonEmpty + 1),
-    ]
-  }
+  const wrapped = wrapSingleParagraph(prepared, fontSize, lineSpacing)
+  return [
+    ...paragraphs.slice(0, targetIndex),
+    ...wrapped,
+    ...paragraphs.slice(targetIndex + 1),
+  ]
+}
 
-  const rawVisualHeight = (lastNonEmpty - firstNonEmpty) * lineSpacing + fontSize
-  const rawAspect = maxRawWidth / Math.max(1, rawVisualHeight)
-  if (rawAspect <= MULTI_LINE_MAX_ASPECT_RATIO) {
-    return paragraphs
-  }
+/**
+ * 一键排版辅助：合并已有换行后按词与光学字宽重新折行，返回行数组。
+ */
+export function formatStickerLines(
+  text: string,
+  options: Omit<WrapStickerTextOptions, 'forceRewrap'>,
+): string[] {
+  return wrapStickerText(text, { ...options, forceRewrap: true })
+}
 
-  return wrapMultipleParagraphs(prepared, fontSize, lineSpacing)
+/**
+ * 一键排版辅助：返回以 `\n` 拼接好的最终文本，便于直接写回输入框供用户微调。
+ */
+export function formatStickerText(
+  text: string,
+  options: Omit<WrapStickerTextOptions, 'forceRewrap'>,
+): string {
+  return formatStickerLines(text, options).join('\n')
+}
+
+function flattenStickerParagraphs(paragraphs: string[]): string {
+  const nonEmpty = paragraphs.map((line) => line.trim()).filter((line) => line.length > 0)
+  if (nonEmpty.length <= 1) return nonEmpty[0] ?? ''
+
+  let result = nonEmpty[0]
+  for (let i = 1; i < nonEmpty.length; i += 1) {
+    const next = nonEmpty[i]
+    const prevGraphemes = splitGraphemes(result)
+    const nextGraphemes = splitGraphemes(next)
+    const prevLast = prevGraphemes[prevGraphemes.length - 1] ?? ''
+    const nextFirst = nextGraphemes[0] ?? ''
+    const prevKind = classifyGrapheme(prevLast)
+    const nextKind = classifyGrapheme(nextFirst)
+    const needsSpace =
+      (prevKind === 'word' && nextKind === 'word') ||
+      (ASCII_PAUSE_END.test(prevLast) && nextKind === 'word')
+    result += (needsSpace ? ' ' : '') + next
+  }
+  return result
 }
 
 function wrapSingleParagraph(
@@ -121,7 +214,7 @@ function wrapSingleParagraph(
     const score = scoreWrappedLayout(
       partition.lines,
       partition.widths,
-      [partition.widths],
+      partition.pauseBreaks,
       fontSize,
       lineSpacing,
     )
@@ -134,68 +227,11 @@ function wrapSingleParagraph(
   return bestLines
 }
 
-function wrapMultipleParagraphs(
-  paragraphs: PreparedParagraph[],
-  fontSize: number,
-  lineSpacing: number,
-): string[] {
-  const totalWidth = paragraphs.reduce(
-    (sum, p) => (p.items.length > 0 ? sum + p.rawWidth : sum),
-    0,
-  )
-  const baseTargetWidth = Math.max(
-    fontSize * 3,
-    Math.sqrt(totalWidth * lineSpacing * TARGET_ASPECT_RATIO),
-  )
-  const factors = [0.7, 0.85, 1, 1.15, 1.35, 1.6]
-
-  let bestLines = paragraphs.map((p) => p.rawText)
-  let bestScore = Number.POSITIVE_INFINITY
-
-  for (const factor of factors) {
-    const targetWidth = Math.max(fontSize * 3, baseTargetWidth * factor)
-    const candidateLines: string[] = []
-    const candidateWidths: number[] = []
-    const wrappedGroups: number[][] = []
-
-    for (const paragraph of paragraphs) {
-      if (paragraph.items.length <= 1 || paragraph.rawWidth <= targetWidth * 1.12) {
-        candidateLines.push(paragraph.rawText)
-        candidateWidths.push(paragraph.items.length > 0 ? paragraph.rawWidth : 0)
-        wrappedGroups.push(paragraph.items.length > 0 ? [paragraph.rawWidth] : [])
-        continue
-      }
-
-      const desiredLines = Math.min(
-        paragraph.items.length,
-        Math.max(2, Math.round(paragraph.rawWidth / targetWidth)),
-      )
-      const partition = partitionParagraph(paragraph, desiredLines)
-      candidateLines.push(...partition.lines)
-      candidateWidths.push(...partition.widths)
-      wrappedGroups.push(partition.widths)
-    }
-
-    const score = scoreWrappedLayout(
-      candidateLines,
-      candidateWidths,
-      wrappedGroups,
-      fontSize,
-      lineSpacing,
-    )
-    if (score < bestScore) {
-      bestScore = score
-      bestLines = candidateLines
-    }
-  }
-
-  return bestLines
-}
-
 function prepareParagraph(
   rawText: string,
   fontSize: number,
   letterSpacing: number,
+  lineSpacing: number,
   measureGlyph: (grapheme: string, fontSize: number) => GlyphMeasurement,
   singleLineThreshold: number,
 ): PreparedParagraph {
@@ -204,24 +240,28 @@ function prepareParagraph(
     return { rawText, rawWidth: 0, items: [], prefix: [0] }
   }
 
-  const advances = graphemes.map((grapheme) =>
-    Math.max(0, measureGlyph(grapheme, fontSize).advanceWidth),
-  )
+  const advances = graphemes.map((grapheme, index) => {
+    const measurement = measureGlyph(grapheme, fontSize)
+    return resolvePunctuationMetrics(
+      grapheme,
+      measurement,
+      fontSize,
+      graphemes[index - 1],
+      graphemes[index + 1],
+    ).advanceWidth
+  })
   const rawWidth = measureGraphemeSpanWidth(graphemes, advances, letterSpacing)
-  const runs = mergePunctuationRuns(buildRawRuns(graphemes, advances, letterSpacing), letterSpacing)
+  const rawRuns = buildRawRuns(rawText, graphemes, advances, letterSpacing)
+  const runs = mergePunctuationRuns(rawRuns, letterSpacing)
   let items = buildWrapItems(runs, letterSpacing)
 
-  // 单个超长连续词（如无空格长英文串）在无法按词拆行时退化为按字素拆行。
-  if (items.length === 1 && rawWidth > singleLineThreshold && graphemes.length > 1) {
-    const nonSpaceGraphemes = graphemes.filter((g) => classifyGrapheme(g) !== 'space')
-    if (nonSpaceGraphemes.length > 1) {
-      items = nonSpaceGraphemes.map((grapheme, index) => ({
-        text: grapheme,
-        width: Math.max(0, measureGlyph(grapheme, fontSize).advanceWidth),
-        leadingSpaceText: '',
-        gapBefore: index === 0 ? 0 : letterSpacing,
-      }))
-    }
+  if (rawWidth > singleLineThreshold) {
+    const targetLineWidth = Math.max(
+      fontSize * 3,
+      Math.sqrt(rawWidth * lineSpacing * TARGET_ASPECT_RATIO),
+    )
+    const maxAtomicWidth = Math.max(singleLineThreshold, targetLineWidth * 1.4)
+    items = splitOversizedItems(items, rawWidth, singleLineThreshold, maxAtomicWidth, letterSpacing)
   }
 
   return {
@@ -230,6 +270,45 @@ function prepareParagraph(
     items,
     prefix: buildPrefixWidths(items),
   }
+}
+
+function splitOversizedItems(
+  items: WrapItem[],
+  rawWidth: number,
+  singleLineThreshold: number,
+  maxAtomicWidth: number,
+  letterSpacing: number,
+): WrapItem[] {
+  const singleOversized = items.length === 1 && rawWidth > singleLineThreshold
+  const needsSplit = singleOversized || items.some((item) => item.width > maxAtomicWidth)
+  if (!needsSplit) return items
+
+  const expanded: WrapItem[] = []
+  for (const item of items) {
+    if ((!singleOversized && item.width <= maxAtomicWidth) || item.graphemes.length <= 1) {
+      expanded.push(item)
+      continue
+    }
+
+    let firstInItem = true
+    for (let i = 0; i < item.graphemes.length; i += 1) {
+      const grapheme = item.graphemes[i]
+      if (classifyGrapheme(grapheme) === 'space') continue
+      const advance = Math.max(0, item.advances[i])
+      expanded.push({
+        text: grapheme,
+        graphemes: [grapheme],
+        advances: [advance],
+        width: advance,
+        leadingSpaceText: firstInItem ? item.leadingSpaceText : '',
+        gapBefore: firstInItem ? item.gapBefore : letterSpacing,
+        endsWithPause: CLAUSE_END_PUNCTUATION.test(grapheme),
+      })
+      firstInItem = false
+    }
+  }
+
+  return expanded
 }
 
 function measureGraphemeSpanWidth(
@@ -248,6 +327,61 @@ function measureGraphemeSpanWidth(
 }
 
 function buildRawRuns(
+  rawText: string,
+  graphemes: string[],
+  advances: number[],
+  letterSpacing: number,
+): RawRun[] {
+  const segmenter = getZhWordSegmenter()
+  if (!segmenter) {
+    return buildGraphemeRawRuns(graphemes, advances, letterSpacing)
+  }
+
+  const runs: RawRun[] = []
+  let graphemeIndex = 0
+  let codeUnitOffset = 0
+
+  for (const part of segmenter.segment(rawText)) {
+    const segEnd = part.index + part.segment.length
+    const startG = graphemeIndex
+    while (graphemeIndex < graphemes.length && codeUnitOffset < segEnd) {
+      codeUnitOffset += graphemes[graphemeIndex].length
+      graphemeIndex += 1
+    }
+    if (graphemeIndex === startG) continue
+
+    const segGraphemes = graphemes.slice(startG, graphemeIndex)
+    const segAdvances = advances.slice(startG, graphemeIndex)
+    const segText = segGraphemes.join('')
+    const segKind = classifyRunGraphemes(segGraphemes)
+    const segWidth = measureGraphemeSpanWidth(segGraphemes, segAdvances, letterSpacing)
+    pushOrMergeRun(runs, {
+      text: segText,
+      graphemes: segGraphemes,
+      advances: segAdvances,
+      width: segWidth,
+      kind: segKind,
+    }, letterSpacing)
+  }
+
+  // 防御：若因码位对齐残留尾部字素，逐字补齐避免丢字。
+  while (graphemeIndex < graphemes.length) {
+    const grapheme = graphemes[graphemeIndex]
+    const advance = advances[graphemeIndex]
+    pushOrMergeRun(runs, {
+      text: grapheme,
+      graphemes: [grapheme],
+      advances: [advance],
+      width: advance,
+      kind: classifyGrapheme(grapheme),
+    }, letterSpacing)
+    graphemeIndex += 1
+  }
+
+  return runs
+}
+
+function buildGraphemeRawRuns(
   graphemes: string[],
   advances: number[],
   letterSpacing: number,
@@ -256,32 +390,57 @@ function buildRawRuns(
 
   for (let i = 0; i < graphemes.length; i += 1) {
     const grapheme = graphemes[i]
-    const kind = classifyGrapheme(grapheme)
     const advance = advances[i]
-    const prev = runs[runs.length - 1]
-
-    if (kind === 'space') {
-      if (prev && prev.kind === 'space') {
-        prev.text += grapheme
-        prev.width += advance
-        prev.graphemeCount += 1
-      } else {
-        runs.push({ text: grapheme, width: advance, kind, graphemeCount: 1 })
-      }
-      continue
-    }
-
-    if (kind === 'word' && prev && prev.kind === 'word') {
-      prev.text += grapheme
-      prev.width += letterSpacing + advance
-      prev.graphemeCount += 1
-      continue
-    }
-
-    runs.push({ text: grapheme, width: advance, kind, graphemeCount: 1 })
+    pushOrMergeRun(runs, {
+      text: grapheme,
+      graphemes: [grapheme],
+      advances: [advance],
+      width: advance,
+      kind: classifyGrapheme(grapheme),
+    }, letterSpacing)
   }
 
   return runs
+}
+
+function classifyRunGraphemes(graphemes: string[]): GraphemeKind {
+  let hasCjk = false
+  let allSpace = true
+  let allWord = true
+
+  for (const grapheme of graphemes) {
+    const kind = classifyGrapheme(grapheme)
+    if (kind !== 'space') allSpace = false
+    if (kind !== 'word') allWord = false
+    if (kind === 'cjk') hasCjk = true
+  }
+
+  if (allSpace) return 'space'
+  if (allWord) return 'word'
+  if (hasCjk) return 'cjk'
+  return 'other'
+}
+
+function pushOrMergeRun(runs: RawRun[], next: RawRun, letterSpacing: number): void {
+  const prev = runs[runs.length - 1]
+  if (next.kind === 'space' && prev && prev.kind === 'space') {
+    prev.text += next.text
+    prev.graphemes.push(...next.graphemes)
+    prev.advances.push(...next.advances)
+    prev.width += next.width
+    return
+  }
+
+  // 合并相邻的拉丁/数字/词内符号片段（如 foo_bar-v2.0/api、18:00、7.4%）。
+  if (next.kind === 'word' && prev && prev.kind === 'word') {
+    prev.text += next.text
+    prev.graphemes.push(...next.graphemes)
+    prev.advances.push(...next.advances)
+    prev.width += letterSpacing + next.width
+    return
+  }
+
+  runs.push(next)
 }
 
 function mergePunctuationRuns(runs: RawRun[], letterSpacing: number): RawRun[] {
@@ -291,11 +450,16 @@ function mergePunctuationRuns(runs: RawRun[], letterSpacing: number): RawRun[] {
     const prev = closingMerged[closingMerged.length - 1]
     if (run.kind !== 'space' && prev && prev.kind !== 'space' && CLOSING_PUNCTUATION.test(run.text)) {
       prev.text += run.text
+      prev.graphemes.push(...run.graphemes)
+      prev.advances.push(...run.advances)
       prev.width += letterSpacing + run.width
-      prev.graphemeCount += run.graphemeCount
       continue
     }
-    closingMerged.push({ ...run })
+    closingMerged.push({
+      ...run,
+      graphemes: [...run.graphemes],
+      advances: [...run.advances],
+    })
   }
 
   // Pass 2: 避尾标点并入后一个非空单元。
@@ -306,9 +470,10 @@ function mergePunctuationRuns(runs: RawRun[], letterSpacing: number): RawRun[] {
     if (current.kind !== 'space' && next && next.kind !== 'space' && OPENING_PUNCTUATION.test(current.text)) {
       closingMerged[i + 1] = {
         text: current.text + next.text,
+        graphemes: [...current.graphemes, ...next.graphemes],
+        advances: [...current.advances, ...next.advances],
         width: current.width + letterSpacing + next.width,
         kind: next.kind,
-        graphemeCount: current.graphemeCount + next.graphemeCount,
       }
       continue
     }
@@ -339,9 +504,12 @@ function buildWrapItems(runs: RawRun[], letterSpacing: number): WrapItem[] {
 
     items.push({
       text: run.text,
+      graphemes: run.graphemes,
+      advances: run.advances,
       width: Math.max(0, run.width),
       leadingSpaceText: isFirst ? '' : pendingSpaceText,
       gapBefore,
+      endsWithPause: CLAUSE_END_PUNCTUATION.test(run.text),
     })
 
     pendingSpaceText = ''
@@ -372,6 +540,7 @@ function partitionParagraph(paragraph: PreparedParagraph, lineCount: number): Pa
     return {
       lines: [joinItems(paragraph.items, 0, n)],
       widths: [rangeWidth(paragraph, 0, n)],
+      pauseBreaks: 0,
     }
   }
 
@@ -408,7 +577,8 @@ function partitionParagraph(paragraph: PreparedParagraph, lineCount: number): Pa
       const maxEnd = n - (lineCount - line)
       for (let end = start + 1; end <= maxEnd; end += 1) {
         const w = rangeWidth(paragraph, start, end)
-        const cost = baseCost + lineCost(w, idealWidth, false)
+        const pauseBonus = paragraph.items[end - 1].endsWithPause ? CLAUSE_BREAK_DP_BONUS : 0
+        const cost = baseCost + lineCost(w, idealWidth, false) - pauseBonus
         if (cost < dp[rowOffset + end]) {
           dp[rowOffset + end] = cost
           prev[rowOffset + end] = start
@@ -424,15 +594,19 @@ function partitionParagraph(paragraph: PreparedParagraph, lineCount: number): Pa
 
   const lines = Array.from<string>({ length: lineCount })
   const widths = Array.from<number>({ length: lineCount })
+  let pauseBreaks = 0
   let end = n
   for (let line = lineCount; line >= 1; line -= 1) {
     const start = prev[line * stride + end]
     lines[line - 1] = joinItems(paragraph.items, start, end)
     widths[line - 1] = rangeWidth(paragraph, start, end)
+    if (line < lineCount && paragraph.items[end - 1].endsWithPause) {
+      pauseBreaks += 1
+    }
     end = start
   }
 
-  return { lines, widths }
+  return { lines, widths, pauseBreaks }
 }
 
 function greedyPartition(paragraph: PreparedParagraph, lineCount: number): PartitionResult {
@@ -441,6 +615,7 @@ function greedyPartition(paragraph: PreparedParagraph, lineCount: number): Parti
   const targetWidth = Math.max(1, totalWidth / lineCount)
   const lines: string[] = []
   const widths: number[] = []
+  let pauseBreaks = 0
 
   let start = 0
   for (let line = 0; line < lineCount; line += 1) {
@@ -458,10 +633,11 @@ function greedyPartition(paragraph: PreparedParagraph, lineCount: number): Parti
     }
     lines.push(joinItems(paragraph.items, start, end))
     widths.push(rangeWidth(paragraph, start, end))
+    if (paragraph.items[end - 1].endsWithPause) pauseBreaks += 1
     start = end
   }
 
-  return { lines, widths }
+  return { lines, widths, pauseBreaks }
 }
 
 function lineCost(width: number, idealWidth: number, isLast: boolean): number {
@@ -477,7 +653,7 @@ function lineCost(width: number, idealWidth: number, isLast: boolean): number {
 function scoreWrappedLayout(
   lines: string[],
   lineWidths: number[],
-  wrappedGroups: number[][],
+  pauseBreaks: number,
   fontSize: number,
   lineSpacing: number,
 ): number {
@@ -493,33 +669,21 @@ function scoreWrappedLayout(
   const logRatio = Math.log(aspect / TARGET_ASPECT_RATIO)
   const aspectPenalty = logRatio * logRatio * (aspect < 0.85 ? 1.8 : 1)
 
-  let raggedSum = 0
-  let lastShortSum = 0
-  let narrowSum = 0
-  let activeGroups = 0
+  const groupMax = lineWidths.reduce((max, w) => Math.max(max, w), 1)
+  const groupMin = lineWidths.reduce((min, w) => Math.min(min, w), groupMax)
+  const fills = lineWidths.map((w) => w / groupMax)
+  const avgFill = fills.reduce((sum, f) => sum + f, 0) / fills.length
+  const ragged = fills.reduce((sum, f) => sum + (f - avgFill) ** 2, 0) / fills.length
+  const lastShort = Math.max(0, avgFill - fills[fills.length - 1])
+  const narrow = Math.max(0, MIN_PREFERRED_LINE_WIDTH_RATIO - groupMin / fontSize)
+  const pauseRatio = lines.length > 1 ? pauseBreaks / (lines.length - 1) : 0
 
-  for (const group of wrappedGroups) {
-    if (group.length <= 1) continue
-    activeGroups += 1
-    const groupMax = group.reduce((max, w) => Math.max(max, w), 1)
-    const groupMin = group.reduce((min, w) => Math.min(min, w), groupMax)
-    const fills = group.map((w) => w / groupMax)
-    const avgFill = fills.reduce((sum, f) => sum + f, 0) / fills.length
-    const ragged = fills.reduce((sum, f) => sum + (f - avgFill) ** 2, 0) / fills.length
-    const lastShort = Math.max(0, avgFill - fills[fills.length - 1])
-    const narrow = Math.max(0, MIN_PREFERRED_LINE_WIDTH_RATIO - groupMin / fontSize)
-
-    raggedSum += ragged
-    lastShortSum += lastShort
-    narrowSum += narrow
-  }
-
-  const groupCount = Math.max(1, activeGroups)
   return (
     aspectPenalty +
-    (raggedSum / groupCount) * 4.5 +
-    (lastShortSum / groupCount) * 1.2 +
-    (narrowSum / groupCount) * 0.35
+    ragged * 4.5 +
+    lastShort * 1.2 +
+    narrow * 0.35 -
+    pauseRatio * CLAUSE_BREAK_LAYOUT_BONUS
   )
 }
 
