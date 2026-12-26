@@ -6,6 +6,12 @@ import { Textarea } from '../../shared/ui/input'
 import type { StickerFlavor } from '../config/defaults'
 import type { GlyphMeasurement } from '../render/types'
 import { formatStickerLines } from '../render/wrap'
+import {
+  applyStickerFormatLines,
+  deactivateStickerFormat,
+  isStickerFormatActive,
+  type StickerFormatSnapshot,
+} from './stickerFormatToggle'
 import { StickerAdvancedControls } from './control-panel/StickerAdvancedControls'
 import { StickerIconField } from './control-panel/StickerIconField'
 import { StickerPresetToolbar } from './control-panel/StickerPresetToolbar'
@@ -21,12 +27,6 @@ type StickerControlsPanelProps = Pick<
   'controls' | 'updateControl' | 'updateFlavor' | 'updateEnvelope' | 'updatePadding'
   | 'randomizeColors' | 'updateColorAt' | 'addColor' | 'removeColor' | 'applyPresetText'
 >
-
-interface FormatUndoSnapshot {
-  text: string
-  appliedText: string
-  peak: boolean
-}
 
 let uiMeasureContext: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null
 
@@ -92,12 +92,18 @@ export function StickerControlsPanel({
   const latestControlsRef = useRef(controls)
   latestControlsRef.current = controls
   const formatRequestIdRef = useRef(0)
-  const [formatUndo, setFormatUndo] = useState<FormatUndoSnapshot | null>(null)
-  const activeFormatUndo = formatUndo && formatUndo.appliedText === controls.text ? formatUndo : null
+  const [formatUndo, setFormatUndo] = useState<StickerFormatSnapshot | null>(null)
+  const isFormatActive = isStickerFormatActive(formatUndo, controls.text)
 
   useEffect(() => () => {
     formatRequestIdRef.current += 1
   }, [])
+
+  useEffect(() => {
+    if (formatUndo !== null && !isFormatActive) {
+      setFormatUndo(null)
+    }
+  }, [formatUndo, isFormatActive])
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current
@@ -116,7 +122,16 @@ export function StickerControlsPanel({
     return () => { active = false }
   }, [controls.text, controls.flavor])
 
-  const handleFormatText = async () => {
+  const handleToggleFormat = async () => {
+    const deactivation = deactivateStickerFormat(formatUndo, controls.text)
+    if (deactivation) {
+      formatRequestIdRef.current += 1
+      setFormatUndo(deactivation.snapshot)
+      if (deactivation.text !== controls.text) updateControl('text', deactivation.text)
+      if (deactivation.peak !== controls.peak) updateControl('peak', deactivation.peak)
+      return
+    }
+
     const sourceText = controls.text
     const sourceFlavor = controls.flavor
     if (!sourceText.trim()) return
@@ -145,29 +160,10 @@ export function StickerControlsPanel({
       },
     })
 
-    const formattedText = lines.join('\n')
-    const nonEmptyLineCount = lines.filter((line) => line.trim().length > 0).length
-    const nextPeak = nonEmptyLineCount > 1 ? false : current.peak
-
-    if (formattedText === current.text && nextPeak === current.peak) {
-      return
-    }
-
-    setFormatUndo({
-      text: current.text,
-      appliedText: formattedText,
-      peak: current.peak,
-    })
-    updateControl('text', formattedText)
-    if (nextPeak !== current.peak) updateControl('peak', nextPeak)
-  }
-
-  const handleUndoFormat = () => {
-    if (!activeFormatUndo) return
-    formatRequestIdRef.current += 1
-    updateControl('text', activeFormatUndo.text)
-    updateControl('peak', activeFormatUndo.peak)
-    setFormatUndo(null)
+    const next = applyStickerFormatLines(current, lines)
+    setFormatUndo(next.snapshot)
+    if (next.text !== current.text) updateControl('text', next.text)
+    if (next.peak !== current.peak) updateControl('peak', next.peak)
   }
 
   return (
@@ -201,27 +197,20 @@ export function StickerControlsPanel({
           }}
         />
         <div className="sticker-text-actions">
-          {activeFormatUndo && (
-            <Button
-              className="sticker-text-action"
-              variant="ghost"
-              size="sm"
-              type="button"
-              title="撤销上次一键排版，恢复原文本与对齐设置"
-              onClick={handleUndoFormat}
-            >
-              <Icon icon="tabler:arrow-back-up" width={14} height={14} aria-hidden="true" />
-              撤销
-            </Button>
-          )}
           <Button
             className="sticker-text-action"
             variant="secondary"
             size="sm"
             type="button"
+            active={isFormatActive}
+            aria-pressed={isFormatActive}
             disabled={!controls.text.trim()}
-            title="按中文分词与实际字宽重新折行，写入输入框便于微调"
-            onClick={() => void handleFormatText()}
+            title={
+              isFormatActive
+                ? '取消一键排版：恢复排版前的文本与对齐设置'
+                : '一键排版：按中文分词与字宽自动折行，并关闭多行上下浮动'
+            }
+            onClick={() => void handleToggleFormat()}
           >
             <Icon icon="tabler:text-wrap" width={14} height={14} aria-hidden="true" />
             一键排版
