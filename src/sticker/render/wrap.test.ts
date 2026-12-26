@@ -162,6 +162,17 @@ describe('wrapStickerText', () => {
     expect(urlLines.length).toBeGreaterThanOrEqual(3)
     expect(urlLines.some((line) => line.includes('请访问'))).toBe(true)
     expect(urlLines.some((line) => line.includes('谢谢'))).toBe(true)
+
+    // 超长单元带附着开闭标点拆分时仍遵循避头尾，避免（落行尾或）！落行首。
+    const wrappedPunctUrl = wrapStickerText(
+      '一二三四五（https://example.com/a/b/c/d/e/f/g）！好',
+      baseOptions,
+    )
+    expect(wrappedPunctUrl.join('')).toBe('一二三四五（https://example.com/a/b/c/d/e/f/g）！好')
+    for (const line of wrappedPunctUrl) {
+      expect(line).not.toMatch(/^[，。、！？：；）】》」』”’.,!?;:\])}]/)
+      expect(line).not.toMatch(/[（【《「『“‘[({]$/)
+    }
   })
 
   it('handles emoji sequences as atomic graphemes', () => {
@@ -215,5 +226,14 @@ describe('wrapStickerText', () => {
 
     // 短多行经一键排版合并后可回归整洁单行。
     expect(formatStickerText('勇攀\n高峰', baseOptions)).toBe('勇攀高峰')
+
+    // 合并英文引号/括号边界时自动补空格，避免粘连成 (Hello)World 或 We Are"ByteDancers"(Team)。
+    expect(formatStickerText('(Hello)\nWorld', baseOptions)).toBe('(Hello) World')
+    const quotedEnglish = formatStickerLines('We Are\n"ByteDancers"\n(Team)', baseOptions)
+    expect(quotedEnglish.join(' ')).toBe('We Are "ByteDancers" (Team)')
+    for (const line of quotedEnglish) {
+      expect(line).not.toContain('Are"')
+      expect(line).not.toContain('"(Team)')
+    }
   })
 })

@@ -1,5 +1,5 @@
 import type { StickerEditor } from '../hooks/useStickerEditor'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import { Button } from '../../shared/ui/button'
 import { Textarea } from '../../shared/ui/input'
@@ -24,6 +24,7 @@ type StickerControlsPanelProps = Pick<
 
 interface FormatUndoSnapshot {
   text: string
+  appliedText: string
   peak: boolean
   autoFlat: boolean
   autoWrap: boolean
@@ -92,7 +93,13 @@ export function StickerControlsPanel({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const latestControlsRef = useRef(controls)
   latestControlsRef.current = controls
+  const formatRequestIdRef = useRef(0)
   const [formatUndo, setFormatUndo] = useState<FormatUndoSnapshot | null>(null)
+  const activeFormatUndo = formatUndo && formatUndo.appliedText === controls.text ? formatUndo : null
+
+  useEffect(() => () => {
+    formatRequestIdRef.current += 1
+  }, [])
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current
@@ -115,7 +122,11 @@ export function StickerControlsPanel({
     const sourceFlavor = controls.flavor
     if (!sourceText.trim()) return
 
+    formatRequestIdRef.current += 1
+    const requestId = formatRequestIdRef.current
     await ensureStickerUiFontLoaded(sourceFlavor, sourceText).catch(() => undefined)
+    if (formatRequestIdRef.current !== requestId) return
+
     const current = latestControlsRef.current
     if (current.text !== sourceText || current.flavor !== sourceFlavor) return
 
@@ -149,6 +160,7 @@ export function StickerControlsPanel({
 
     setFormatUndo({
       text: current.text,
+      appliedText: formattedText,
       peak: current.peak,
       autoFlat: current.autoFlat,
       autoWrap: current.autoWrap,
@@ -159,11 +171,12 @@ export function StickerControlsPanel({
   }
 
   const handleUndoFormat = () => {
-    if (!formatUndo) return
-    updateControl('text', formatUndo.text)
-    updateControl('peak', formatUndo.peak)
-    updateControl('autoFlat', formatUndo.autoFlat)
-    updateControl('autoWrap', formatUndo.autoWrap)
+    if (!activeFormatUndo) return
+    formatRequestIdRef.current += 1
+    updateControl('text', activeFormatUndo.text)
+    updateControl('peak', activeFormatUndo.peak)
+    updateControl('autoFlat', activeFormatUndo.autoFlat)
+    updateControl('autoWrap', activeFormatUndo.autoWrap)
     setFormatUndo(null)
   }
 
@@ -177,6 +190,7 @@ export function StickerControlsPanel({
         addColor={addColor}
         removeColor={removeColor}
         applyPresetText={(value) => {
+          formatRequestIdRef.current += 1
           if (formatUndo) setFormatUndo(null)
           applyPresetText(value)
         }}
@@ -191,12 +205,13 @@ export function StickerControlsPanel({
           placeholder="输入文本，回车换行"
           rows={2}
           onChange={(e) => {
+            formatRequestIdRef.current += 1
             if (formatUndo) setFormatUndo(null)
             updateControl('text', e.target.value)
           }}
         />
         <div className="sticker-text-actions">
-          {formatUndo && (
+          {activeFormatUndo && (
             <Button
               className="sticker-text-action"
               variant="ghost"

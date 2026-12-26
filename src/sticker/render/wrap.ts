@@ -17,10 +17,14 @@ const CLAUSE_BREAK_LAYOUT_BONUS = 0.04
 const CLOSING_PUNCTUATION = /^[，。、！？：；）】》」』”’…—·.,!?;:\])}%‰℃℉~～]+$/u
 /** 避尾标点：不单独留在行尾，优先贴合后一个单元 */
 const OPENING_PUNCTUATION = /^[（【《「『“‘[({¥$￥]+$/u
+/** 双向直引号：贴前字时作闭引号，贴后字时作开引号 */
+const AMBIGUOUS_QUOTE = /^["']+$/u
 /** 句读停顿标点：断行落在此类标点之后更符合中文阅读习惯 */
 const CLAUSE_END_PUNCTUATION = /[，。、！？：；,!?;:]$/u
-/** 英文标点结尾：合并手动换行的拉丁行时需补空格 */
-const ASCII_PAUSE_END = /[.,!?;:]$/u
+/** 英文标点/闭括号/引号结尾：合并手动换行的拉丁行时需补空格 */
+const ASCII_JOIN_AFTER = /[.,!?;:\])}"']$/u
+/** 英文开括号/引号开头：前接拉丁词或英文标点时需补空格 */
+const ASCII_JOIN_BEFORE = /^[[({"']/u
 
 export interface WrapStickerTextOptions {
   fontSize: number
@@ -184,9 +188,9 @@ function flattenStickerParagraphs(paragraphs: string[]): string {
     const nextFirst = nextGraphemes[0] ?? ''
     const prevKind = classifyGrapheme(prevLast)
     const nextKind = classifyGrapheme(nextFirst)
-    const needsSpace =
-      (prevKind === 'word' && nextKind === 'word') ||
-      (ASCII_PAUSE_END.test(prevLast) && nextKind === 'word')
+    const prevIsAsciiBoundary = prevKind === 'word' || ASCII_JOIN_AFTER.test(prevLast)
+    const nextIsAsciiBoundary = nextKind === 'word' || ASCII_JOIN_BEFORE.test(nextFirst)
+    const needsSpace = prevIsAsciiBoundary && nextIsAsciiBoundary
     result += (needsSpace ? ' ' : '') + next
   }
   return result
@@ -260,7 +264,9 @@ function prepareParagraph(
       fontSize * 3,
       Math.sqrt(rawWidth * lineSpacing * TARGET_ASPECT_RATIO),
     )
-    const maxAtomicWidth = Math.max(singleLineThreshold, targetLineWidth * 1.4)
+    // 多词段落中，仅对明显超长（如长 URL）的不可分单元退化为按字素拆行，
+    // 避免正常英文长词或带引号词（如 "ByteDancers"）被误切。
+    const maxAtomicWidth = Math.max(fontSize * 9, targetLineWidth * 1.8)
     items = splitOversizedItems(items, rawWidth, singleLineThreshold, maxAtomicWidth, letterSpacing)
   }
 
@@ -290,21 +296,33 @@ function splitOversizedItems(
       continue
     }
 
-    let firstInItem = true
+    const graphemeRuns: RawRun[] = []
     for (let i = 0; i < item.graphemes.length; i += 1) {
       const grapheme = item.graphemes[i]
-      if (classifyGrapheme(grapheme) === 'space') continue
+      const kind = classifyGrapheme(grapheme)
+      if (kind === 'space') continue
       const advance = Math.max(0, item.advances[i])
-      expanded.push({
+      graphemeRuns.push({
         text: grapheme,
         graphemes: [grapheme],
         advances: [advance],
         width: advance,
-        leadingSpaceText: firstInItem ? item.leadingSpaceText : '',
-        gapBefore: firstInItem ? item.gapBefore : letterSpacing,
-        endsWithPause: CLAUSE_END_PUNCTUATION.test(grapheme),
+        kind,
       })
-      firstInItem = false
+    }
+
+    const mergedRuns = mergePunctuationRuns(graphemeRuns, letterSpacing)
+    for (let i = 0; i < mergedRuns.length; i += 1) {
+      const run = mergedRuns[i]
+      expanded.push({
+        text: run.text,
+        graphemes: run.graphemes,
+        advances: run.advances,
+        width: Math.max(0, run.width),
+        leadingSpaceText: i === 0 ? item.leadingSpaceText : '',
+        gapBefore: i === 0 ? item.gapBefore : letterSpacing,
+        endsWithPause: CLAUSE_END_PUNCTUATION.test(run.text),
+      })
     }
   }
 
@@ -444,11 +462,16 @@ function pushOrMergeRun(runs: RawRun[], next: RawRun, letterSpacing: number): vo
 }
 
 function mergePunctuationRuns(runs: RawRun[], letterSpacing: number): RawRun[] {
-  // Pass 1: 避头标点并入前一个非空单元。
+  // Pass 1: 避头标点（及紧贴前字的直引号）并入前一个非空单元。
   const closingMerged: RawRun[] = []
   for (const run of runs) {
     const prev = closingMerged[closingMerged.length - 1]
-    if (run.kind !== 'space' && prev && prev.kind !== 'space' && CLOSING_PUNCTUATION.test(run.text)) {
+    if (
+      run.kind !== 'space' &&
+      prev &&
+      prev.kind !== 'space' &&
+      (CLOSING_PUNCTUATION.test(run.text) || AMBIGUOUS_QUOTE.test(run.text))
+    ) {
       prev.text += run.text
       prev.graphemes.push(...run.graphemes)
       prev.advances.push(...run.advances)
@@ -462,12 +485,17 @@ function mergePunctuationRuns(runs: RawRun[], letterSpacing: number): RawRun[] {
     })
   }
 
-  // Pass 2: 避尾标点并入后一个非空单元。
+  // Pass 2: 避尾标点（及紧贴后字的直引号）并入后一个非空单元。
   const merged: RawRun[] = []
   for (let i = 0; i < closingMerged.length; i += 1) {
     const current = closingMerged[i]
     const next = closingMerged[i + 1]
-    if (current.kind !== 'space' && next && next.kind !== 'space' && OPENING_PUNCTUATION.test(current.text)) {
+    if (
+      current.kind !== 'space' &&
+      next &&
+      next.kind !== 'space' &&
+      (OPENING_PUNCTUATION.test(current.text) || AMBIGUOUS_QUOTE.test(current.text))
+    ) {
       closingMerged[i + 1] = {
         text: current.text + next.text,
         graphemes: [...current.graphemes, ...next.graphemes],
