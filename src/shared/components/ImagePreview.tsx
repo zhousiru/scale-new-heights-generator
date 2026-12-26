@@ -11,6 +11,7 @@ interface CanvasPreviewProps {
   isRendering: boolean
   hasContent: boolean
   placeholder: string
+  circularGuide?: boolean
 }
 
 interface PreviewActionsProps {
@@ -40,10 +41,13 @@ export function CanvasPreview({
   isRendering,
   hasContent,
   placeholder,
+  circularGuide = false,
 }: CanvasPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const showBitmap = preview?.kind === 'bitmap'
+  const showBlob = preview?.kind === 'blob' && Boolean(imageUrl)
+  const hasVisibleMedia = showBitmap || showBlob
   const previewVars = preview
     ? ({
         '--preview-width': `${cssPixelSize(preview.width)}px`,
@@ -75,27 +79,55 @@ export function CanvasPreview({
     return () => URL.revokeObjectURL(url)
   }, [preview])
 
+  const mediaNodes = (
+    <>
+      <canvas
+        ref={canvasRef}
+        className={cn(
+          'preview-media',
+          !showBitmap && 'preview-media-hidden',
+          isRendering && showBitmap && 'stale',
+        )}
+      />
+      {showBlob && imageUrl ? (
+        <img
+          className={cn('preview-media', isRendering && 'stale')}
+          src={imageUrl}
+          width={preview.width}
+          height={preview.height}
+          alt="预览"
+        />
+      ) : null}
+    </>
+  )
+
   return (
     <div className="canvas-area">
       {hasContent ? (
-        <div className="preview-wrap" style={previewVars}>
-          <canvas
-            ref={canvasRef}
-            className={cn(
-              'preview-media',
-              !showBitmap && 'preview-media-hidden',
-              isRendering && showBitmap && 'stale',
-            )}
-          />
-          {preview?.kind === 'blob' && imageUrl ? (
-            <img
-              className={cn('preview-media', isRendering && 'stale')}
-              src={imageUrl}
-              width={preview.width}
-              height={preview.height}
-              alt="预览"
-            />
-          ) : null}
+        <div
+          className={cn('preview-wrap', circularGuide && 'preview-wrap-framed')}
+          style={previewVars}
+        >
+          {circularGuide ? (
+            <div className="preview-frame">
+              {mediaNodes}
+              {hasVisibleMedia ? (
+                <svg
+                  className={cn('preview-circle-guide', isRendering && 'stale')}
+                  viewBox="0 0 100 100"
+                  aria-hidden="true"
+                >
+                  <path
+                    className="preview-circle-guide-mask"
+                    d="M0 0 H100 V100 H0 Z M50 0 A50 50 0 1 0 50 100 A50 50 0 1 0 50 0 Z"
+                    fillRule="evenodd"
+                  />
+                </svg>
+              ) : null}
+            </div>
+          ) : (
+            mediaNodes
+          )}
           {isRendering && <div className="thinking">正在思考</div>}
         </div>
       ) : (

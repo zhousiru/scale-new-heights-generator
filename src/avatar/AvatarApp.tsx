@@ -20,6 +20,7 @@ export function AvatarApp() {
       simpleMode={avatar.isSimpleMode}
       exportLabel={avatar.exportLabel}
       canCopyImage={!avatar.controls.flash}
+      circularGuide
       onCopyImage={() => void avatar.handleCopyImage()}
       onExport={() => void avatar.handleExport()}
       onCopyLink={() => void avatar.handleCopyLink()}
