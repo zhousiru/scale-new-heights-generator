@@ -1,3 +1,7 @@
+import { formatStickerLines, type WrapStickerTextOptions } from '../render/wrap'
+
+export type StickerFormatMeasureOptions = Omit<WrapStickerTextOptions, 'forceRewrap'>
+
 export interface StickerFormatSnapshot {
   text: string
   appliedText: string
@@ -83,4 +87,26 @@ export function applyStickerFormatLines(
     snapshot: nextSnapshot,
     active: isStickerFormatActive(nextSnapshot, formattedText),
   }
+}
+
+/**
+ * 判断是否应展示悬浮的「一键排版」按钮：
+ * - 当前处于一键排版激活态时展示；
+ * - 文本包含多行非空内容时展示（便于重新均衡排版或整理换行）；
+ * - 单行非空文本且长度足以触发自动折行（排版结果 > 1 个非空行）时展示；
+ * - 空白文本或单行非长句（排版后仍 <= 1 行）时隐藏。
+ */
+export function shouldShowStickerFormatButton(
+  text: string,
+  isFormatActive: boolean,
+  measureOptions: StickerFormatMeasureOptions,
+): boolean {
+  if (isFormatActive) return true
+
+  const nonEmptyLines = countNonEmptyLines(text)
+  if (nonEmptyLines === 0) return false
+  if (nonEmptyLines > 1) return true
+
+  const formattedLines = formatStickerLines(text, measureOptions)
+  return countNonEmptyLines(formattedLines.join('\n')) > 1
 }

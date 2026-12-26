@@ -112,6 +112,9 @@
 .sticker-text-input {
   display: block;
   font-size: 1.25rem;
+}
+
+.sticker-text-field.has-format-action .sticker-text-input {
   padding-block-end: 2.375rem;
 }
 

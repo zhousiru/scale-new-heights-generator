@@ -6,6 +6,8 @@ import {
   countNonEmptyLines,
   deactivateStickerFormat,
   isStickerFormatActive,
+  shouldShowStickerFormatButton,
+  type StickerFormatMeasureOptions,
   type StickerFormatSnapshot,
 } from './stickerFormatToggle'
 
@@ -161,6 +163,68 @@ describe('stickerFormatToggle', () => {
       peak: false,
       snapshot: null,
       active: false,
+    })
+  })
+
+  describe('shouldShowStickerFormatButton', () => {
+    const defaultMeasureOptions: StickerFormatMeasureOptions = {
+      fontSize: 220,
+      letterSpacing: -8,
+      lineHeight: 1,
+      compressPunctuation: true,
+      measureGlyph: measureSquareGlyph,
+    }
+
+    it('hides the button for empty or whitespace-only input', () => {
+      expect(shouldShowStickerFormatButton('', false, defaultMeasureOptions)).toBe(false)
+      expect(shouldShowStickerFormatButton('   ', false, defaultMeasureOptions)).toBe(false)
+      expect(shouldShowStickerFormatButton(' \n\t\r\n  ', false, defaultMeasureOptions)).toBe(false)
+    })
+
+    it('hides the button for short single-line text that does not wrap', () => {
+      expect(shouldShowStickerFormatButton('高峰不常有', false, defaultMeasureOptions)).toBe(false)
+      expect(shouldShowStickerFormatButton('勇攀高峰', false, defaultMeasureOptions)).toBe(false)
+      expect(shouldShowStickerFormatButton('Hello', false, defaultMeasureOptions)).toBe(false)
+      expect(shouldShowStickerFormatButton('今天天气很好', false, defaultMeasureOptions)).toBe(false)
+      expect(shouldShowStickerFormatButton('\n高峰不常有\n ', false, defaultMeasureOptions)).toBe(false)
+    })
+
+    it('shows the button for long single-line text that wraps to multiple lines', () => {
+      expect(shouldShowStickerFormatButton('今天天气真不错呀', false, defaultMeasureOptions)).toBe(true)
+      expect(shouldShowStickerFormatButton('Scale new heights together', false, defaultMeasureOptions)).toBe(true)
+      expect(shouldShowStickerFormatButton('\n今天天气真不错呀\n ', false, defaultMeasureOptions)).toBe(true)
+    })
+
+    it('shows the button for multi-line text even when each line is short', () => {
+      expect(shouldShowStickerFormatButton('勇攀\n高峰', false, defaultMeasureOptions)).toBe(true)
+      expect(shouldShowStickerFormatButton('A\nB', false, defaultMeasureOptions)).toBe(true)
+      expect(shouldShowStickerFormatButton('高\r\n峰', false, defaultMeasureOptions)).toBe(true)
+    })
+
+    it('shows the button whenever format state is active', () => {
+      expect(shouldShowStickerFormatButton('高峰不常有', true, defaultMeasureOptions)).toBe(true)
+      expect(shouldShowStickerFormatButton('', true, defaultMeasureOptions)).toBe(true)
+
+      const activated = applyStickerFormatLines(
+        { text: '今天天气真不错呀', peak: true },
+        ['今天天气', '真不错呀'],
+      )
+      expect(
+        shouldShowStickerFormatButton(
+          activated.text,
+          isStickerFormatActive(activated.snapshot, activated.text),
+          defaultMeasureOptions,
+        ),
+      ).toBe(true)
+    })
+
+    it('re-evaluates single-line wrapping based on typography options', () => {
+      const wideSpacingOptions: StickerFormatMeasureOptions = {
+        ...defaultMeasureOptions,
+        letterSpacing: 60,
+      }
+      expect(shouldShowStickerFormatButton('今天天气很好', false, defaultMeasureOptions)).toBe(false)
+      expect(shouldShowStickerFormatButton('今天天气很好', false, wideSpacingOptions)).toBe(true)
     })
   })
 })

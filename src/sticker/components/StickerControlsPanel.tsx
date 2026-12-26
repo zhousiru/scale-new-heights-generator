@@ -1,8 +1,9 @@
 import type { StickerEditor } from '../hooks/useStickerEditor'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@iconify/react'
 import { Button } from '../../shared/ui/button'
 import { Textarea } from '../../shared/ui/input'
+import { cn } from '../../shared/utils/cn'
 import type { StickerFlavor } from '../config/defaults'
 import type { GlyphMeasurement } from '../render/types'
 import { formatStickerLines } from '../render/wrap'
@@ -10,6 +11,8 @@ import {
   applyStickerFormatLines,
   deactivateStickerFormat,
   isStickerFormatActive,
+  shouldShowStickerFormatButton,
+  type StickerFormatMeasureOptions,
   type StickerFormatSnapshot,
 } from './stickerFormatToggle'
 import { StickerAdvancedControls } from './control-panel/StickerAdvancedControls'
@@ -76,6 +79,29 @@ function measureStickerUiGlyph(
   }
 }
 
+function createStickerUiMeasureOptions(
+  controls: Pick<
+    StickerEditor['controls'],
+    'flavor' | 'fontSize' | 'letterSpacing' | 'lineHeight' | 'compressPunctuation'
+  >,
+): StickerFormatMeasureOptions {
+  const measurements = new Map<string, GlyphMeasurement>()
+  return {
+    fontSize: controls.fontSize,
+    letterSpacing: controls.letterSpacing,
+    lineHeight: controls.lineHeight,
+    compressPunctuation: controls.compressPunctuation,
+    measureGlyph: (grapheme, fontSize) => {
+      let measurement = measurements.get(grapheme)
+      if (!measurement) {
+        measurement = measureStickerUiGlyph(grapheme, fontSize, controls.flavor)
+        measurements.set(grapheme, measurement)
+      }
+      return measurement
+    },
+  }
+}
+
 export function StickerControlsPanel({
   controls,
   updateControl,
@@ -92,8 +118,33 @@ export function StickerControlsPanel({
   const latestControlsRef = useRef(controls)
   latestControlsRef.current = controls
   const formatRequestIdRef = useRef(0)
+  const [fontReadyTick, setFontReadyTick] = useState(0)
   const [formatUndo, setFormatUndo] = useState<StickerFormatSnapshot | null>(null)
   const isFormatActive = isStickerFormatActive(formatUndo, controls.text)
+
+  const showFormatButton = useMemo(() => {
+    if (fontReadyTick < 0) return false
+    return shouldShowStickerFormatButton(
+      controls.text,
+      isFormatActive,
+      createStickerUiMeasureOptions({
+        flavor: controls.flavor,
+        fontSize: controls.fontSize,
+        letterSpacing: controls.letterSpacing,
+        lineHeight: controls.lineHeight,
+        compressPunctuation: controls.compressPunctuation,
+      }),
+    )
+  }, [
+    controls.text,
+    controls.flavor,
+    controls.fontSize,
+    controls.letterSpacing,
+    controls.lineHeight,
+    controls.compressPunctuation,
+    isFormatActive,
+    fontReadyTick,
+  ])
 
   useEffect(() => () => {
     formatRequestIdRef.current += 1
@@ -105,22 +156,23 @@ export function StickerControlsPanel({
     }
   }, [formatUndo, isFormatActive])
 
+  useEffect(() => {
+    let active = true
+    void ensureStickerUiFontLoaded(controls.flavor, controls.text)
+      .then(() => {
+        if (active) setFontReadyTick((tick) => tick + 1)
+      })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [controls.flavor, controls.text])
+
   useLayoutEffect(() => {
     const textarea = textareaRef.current
     if (!textarea) return
-    let active = true
-    const resize = () => {
-      if (!active) return
-      textarea.style.height = 'auto'
-      const borderY = textarea.offsetHeight - textarea.clientHeight
-      textarea.style.height = `${textarea.scrollHeight + borderY}px`
-    }
-    resize()
-    void ensureStickerUiFontLoaded(controls.flavor, controls.text)
-      .then(resize)
-      .catch(() => undefined)
-    return () => { active = false }
-  }, [controls.text, controls.flavor])
+    textarea.style.height = 'auto'
+    const borderY = textarea.offsetHeight - textarea.clientHeight
+    textarea.style.height = `${textarea.scrollHeight + borderY}px`
+  }, [controls.text, controls.flavor, showFormatButton, fontReadyTick])
 
   const handleToggleFormat = async () => {
     const deactivation = deactivateStickerFormat(formatUndo, controls.text)
@@ -144,21 +196,7 @@ export function StickerControlsPanel({
     const current = latestControlsRef.current
     if (current.text !== sourceText || current.flavor !== sourceFlavor) return
 
-    const measurements = new Map<string, GlyphMeasurement>()
-    const lines = formatStickerLines(current.text, {
-      fontSize: current.fontSize,
-      letterSpacing: current.letterSpacing,
-      lineHeight: current.lineHeight,
-      compressPunctuation: current.compressPunctuation,
-      measureGlyph: (grapheme, fontSize) => {
-        let measurement = measurements.get(grapheme)
-        if (!measurement) {
-          measurement = measureStickerUiGlyph(grapheme, fontSize, current.flavor)
-          measurements.set(grapheme, measurement)
-        }
-        return measurement
-      },
-    })
+    const lines = formatStickerLines(current.text, createStickerUiMeasureOptions(current))
 
     const next = applyStickerFormatLines(current, lines)
     setFormatUndo(next.snapshot)
@@ -182,7 +220,7 @@ export function StickerControlsPanel({
         }}
       />
 
-      <div className="sticker-text-field">
+      <div className={cn('sticker-text-field', showFormatButton && 'has-format-action')}>
         <Textarea
           ref={textareaRef}
           className="text-input sticker-text-input"
@@ -196,26 +234,28 @@ export function StickerControlsPanel({
             updateControl('text', e.target.value)
           }}
         />
-        <div className="sticker-text-actions">
-          <Button
-            className="sticker-text-action"
-            variant="secondary"
-            size="sm"
-            type="button"
-            active={isFormatActive}
-            aria-pressed={isFormatActive}
-            disabled={!controls.text.trim()}
-            title={
-              isFormatActive
-                ? '取消一键排版：恢复排版前的文本与对齐设置'
-                : '一键排版：按中文分词与字宽自动折行，并关闭多行上下浮动'
-            }
-            onClick={() => void handleToggleFormat()}
-          >
-            <Icon icon="tabler:text-wrap" width={14} height={14} aria-hidden="true" />
-            一键排版
-          </Button>
-        </div>
+        {showFormatButton && (
+          <div className="sticker-text-actions">
+            <Button
+              className="sticker-text-action"
+              variant="secondary"
+              size="sm"
+              type="button"
+              active={isFormatActive}
+              aria-pressed={isFormatActive}
+              disabled={!controls.text.trim()}
+              title={
+                isFormatActive
+                  ? '取消一键排版：恢复排版前的文本与对齐设置'
+                  : '一键排版：按中文分词与字宽自动折行，并关闭多行上下浮动'
+              }
+              onClick={() => void handleToggleFormat()}
+            >
+              <Icon icon="tabler:text-wrap" width={14} height={14} aria-hidden="true" />
+              一键排版
+            </Button>
+          </div>
+        )}
       </div>
 
       <StickerStyleField
