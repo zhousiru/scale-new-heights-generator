@@ -1,6 +1,9 @@
-/** 头像画布与网页缩略图共用的跨平台无衬线字体栈（含 Windows Segoe UI / 微软雅黑回退） */
+/** Node 无头环境缺少系统拉丁/中文字体时的兜底字体族名（浏览器不注册此族名，不影响网页渲染） */
+export const AVATAR_FALLBACK_FONT_FAMILY = 'AvatarFallbackSans'
+
+/** 头像画布与网页缩略图共用的跨平台无衬线字体栈（含 Windows / macOS / Linux 及 Node 兜底回退） */
 export const AVATAR_FONT_FAMILY =
-  '"InterVariable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
+  `"InterVariable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "WenQuanYi Micro Hei", "Liberation Sans", "DejaVu Sans", "${AVATAR_FALLBACK_FONT_FAMILY}", sans-serif`
 
 const INTER_VARIABLE_FAMILY = 'InterVariable'
 const INTER_VARIABLE_URL = 'https://rsms.me/inter/font-files/InterVariable.woff2?v=4.1'

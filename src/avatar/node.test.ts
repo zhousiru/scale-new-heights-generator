@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { createNapiCanvasRuntime } from '../shared/render/node'
 import { setCanvasRuntime } from '../shared/render/runtime'
 import { renderAvatar } from './render/avatar'
-import { renderAvatarToBuffer } from './node'
+import { AVATAR_FALLBACK_FONT_FAMILY, AVATAR_FONT_FAMILY } from './render/font'
+import { AvatarGenerator, registerAvatarFonts, renderAvatarToBuffer } from './node'
 
 function pngSize(bytes: Uint8Array) {
   const view = new DataView(Uint8Array.from(bytes).buffer)
@@ -13,24 +14,107 @@ function pngSize(bytes: Uint8Array) {
   }
 }
 
-async function renderPixels(input: Parameters<typeof renderAvatar>[0]) {
-  const runtime = await createNapiCanvasRuntime()
-  setCanvasRuntime(runtime)
-  const result = await renderAvatar(input)
-  const ctx = result.canvas.getContext('2d') as OffscreenCanvasRenderingContext2D
-  const imageData = ctx.getImageData(0, 0, result.width, result.height)
-  const pixelAt = (x: number, y: number) => {
-    const px = Math.max(0, Math.min(result.width - 1, Math.round(x)))
-    const py = Math.max(0, Math.min(result.height - 1, Math.round(y)))
-    const offset = (py * result.width + px) * 4
-    return {
-      r: imageData.data[offset],
-      g: imageData.data[offset + 1],
-      b: imageData.data[offset + 2],
-      a: imageData.data[offset + 3],
+async function renderPixels(
+  input: Parameters<typeof renderAvatar>[0],
+  options: { forceFallbackFont?: boolean } = {},
+) {
+  const baseRuntime = await createNapiCanvasRuntime()
+  await registerAvatarFonts(undefined, baseRuntime)
+  const runtime = options.forceFallbackFont
+    ? {
+        ...baseRuntime,
+        createCanvas: (width: number, height: number) => {
+          const canvas = baseRuntime.createCanvas(width, height)
+          const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | null
+          if (ctx) {
+            const protoDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ctx), 'font')
+            if (protoDesc?.get && protoDesc?.set) {
+              Object.defineProperty(ctx, 'font', {
+                get() {
+                  return protoDesc.get!.call(this)
+                },
+                set(value: string) {
+                  protoDesc.set!.call(
+                    this,
+                    value.replace(AVATAR_FONT_FAMILY, `"${AVATAR_FALLBACK_FONT_FAMILY}"`),
+                  )
+                },
+                configurable: true,
+              })
+            }
+          }
+          return canvas
+        },
+      }
+    : baseRuntime
+  const restoreRuntime = setCanvasRuntime(runtime)
+  try {
+    const result = await renderAvatar(input)
+    const ctx = result.canvas.getContext('2d') as OffscreenCanvasRenderingContext2D
+    const imageData = ctx.getImageData(0, 0, result.width, result.height)
+    const pixelAt = (x: number, y: number) => {
+      const px = Math.max(0, Math.min(result.width - 1, Math.round(x)))
+      const py = Math.max(0, Math.min(result.height - 1, Math.round(y)))
+      const offset = (py * result.width + px) * 4
+      return {
+        r: imageData.data[offset],
+        g: imageData.data[offset + 1],
+        b: imageData.data[offset + 2],
+        a: imageData.data[offset + 3],
+      }
+    }
+    return { width: result.width, height: result.height, pixelAt }
+  } finally {
+    restoreRuntime()
+  }
+}
+
+const ONCALL_CENTER_CASES = [
+  { text: 'P0', style: 'oncallRed' as const },
+  { text: 'P1', style: 'oncallOrange' as const },
+  { text: 'P2', style: 'oncallYellow' as const },
+  { text: '紧急', style: 'oncallRed' as const },
+  { text: '值班\n通知', style: 'oncallBlue' as const },
+]
+
+function measureOncallInkBounds(
+  pixelAt: (x: number, y: number) => { r: number; g: number; b: number; a: number },
+  size: number,
+) {
+  const cx = size * 0.5
+  const cy = size * 0.5
+  const safeRx = size * (0.312 - 0.02)
+  const safeRy = size * (0.325 - 0.02)
+
+  let minX = size
+  let maxX = -1
+  let minY = size
+  let maxY = -1
+  for (let y = Math.floor(cy - safeRy); y <= Math.ceil(cy + safeRy); y += 1) {
+    for (let x = Math.floor(cx - safeRx); x <= Math.ceil(cx + safeRx); x += 1) {
+      const nx = (x - cx) / safeRx
+      const ny = (y - cy) / safeRy
+      if (nx * nx + ny * ny > 1) continue
+      const p = pixelAt(x, y)
+      if (p.r > 240 && p.g > 240 && p.b > 240) {
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+      }
     }
   }
-  return { width: result.width, height: result.height, pixelAt }
+
+  return {
+    cx,
+    cy,
+    minX,
+    maxX,
+    minY,
+    maxY,
+    inkCenterX: (minX + maxX) / 2,
+    inkCenterY: (minY + maxY) / 2,
+  }
 }
 
 describe('node avatar renderer', () => {
@@ -162,54 +246,71 @@ describe('node avatar renderer', () => {
 
   it('keeps Oncall text dead-center vertically and horizontally inside the inner ellipse for P0, P1, P2, CJK, and multiline', async () => {
     const size = 256
-    const cx = size * 0.5
-    const cy = size * 0.5
-    const safeRx = size * (0.312 - 0.02)
-    const safeRy = size * (0.325 - 0.02)
-
-    const cases = [
-      { text: 'P0', style: 'oncallRed' as const },
-      { text: 'P1', style: 'oncallOrange' as const },
-      { text: 'P2', style: 'oncallYellow' as const },
-      { text: '紧急', style: 'oncallRed' as const },
-      { text: '值班\n通知', style: 'oncallBlue' as const },
-    ]
-
-    for (const item of cases) {
+    for (const item of ONCALL_CENTER_CASES) {
       const { pixelAt } = await renderPixels({
         text: item.text,
         mode: 'oncall',
         style: item.style,
         size,
       })
+      const bounds = measureOncallInkBounds(pixelAt, size)
+      expect(bounds.maxX).toBeGreaterThan(bounds.minX)
+      expect(bounds.maxY).toBeGreaterThan(bounds.minY)
+      expect(Math.abs(bounds.inkCenterX - bounds.cx)).toBeLessThan(size * 0.04)
+      expect(Math.abs(bounds.inkCenterY - bounds.cy)).toBeLessThan(size * 0.015)
+      expect(bounds.minX).toBeGreaterThan(size * 0.2)
+      expect(bounds.maxX).toBeLessThan(size * 0.8)
+    }
+  })
 
-      let minX = size
-      let maxX = -1
-      let minY = size
-      let maxY = -1
-      for (let y = Math.floor(cy - safeRy); y <= Math.ceil(cy + safeRy); y += 1) {
-        for (let x = Math.floor(cx - safeRx); x <= Math.ceil(cx + safeRx); x += 1) {
-          const nx = (x - cx) / safeRx
-          const ny = (y - cy) / safeRy
-          if (nx * nx + ny * ny > 1) continue
-          const p = pixelAt(x, y)
-          if (p.r > 240 && p.g > 240 && p.b > 240) {
-            if (x < minX) minX = x
-            if (x > maxX) maxX = x
-            if (y < minY) minY = y
-            if (y > maxY) maxY = y
-          }
-        }
-      }
+  it('registers bundled fallback font automatically and keeps all Oncall cases centered when only fallback font is available', async () => {
+    const baseRuntime = await createNapiCanvasRuntime()
+    const registered: Array<{ filePath: string; family: string }> = []
+    let hasFallback = false
+    const generator = new AvatarGenerator({
+      ...baseRuntime,
+      hasFont: (family) => (family === AVATAR_FALLBACK_FONT_FAMILY ? hasFallback : baseRuntime.hasFont(family)),
+      registerFont: (filePath, family) => {
+        registered.push({ filePath, family })
+        hasFallback = true
+        return baseRuntime.registerFont(filePath, family)
+      },
+    })
 
-      expect(maxX).toBeGreaterThan(minX)
-      expect(maxY).toBeGreaterThan(minY)
-      const inkCenterX = (minX + maxX) / 2
-      const inkCenterY = (minY + maxY) / 2
-      expect(Math.abs(inkCenterX - cx)).toBeLessThan(size * 0.04)
-      expect(Math.abs(inkCenterY - cy)).toBeLessThan(size * 0.015)
-      expect(minX).toBeGreaterThan(size * 0.2)
-      expect(maxX).toBeLessThan(size * 0.8)
+    try {
+      const buffer = await generator.renderBuffer({
+        text: '紧急',
+        mode: 'oncall',
+        style: 'oncallRed',
+        size: 256,
+      })
+      expect(pngSize(buffer)).toEqual({ width: 256, height: 256 })
+      expect(registered).toHaveLength(1)
+      expect(registered[0].family).toBe(AVATAR_FALLBACK_FONT_FAMILY)
+      expect(registered[0].filePath).toMatch(/DouyinSansBold\.woff2$/)
+      expect(baseRuntime.hasFont(AVATAR_FALLBACK_FONT_FAMILY)).toBe(true)
+    } finally {
+      setCanvasRuntime(baseRuntime)
+    }
+
+    const size = 256
+    for (const item of ONCALL_CENTER_CASES) {
+      const { pixelAt } = await renderPixels(
+        {
+          text: item.text,
+          mode: 'oncall',
+          style: item.style,
+          size,
+        },
+        { forceFallbackFont: true },
+      )
+      const bounds = measureOncallInkBounds(pixelAt, size)
+      expect(bounds.maxX).toBeGreaterThan(bounds.minX)
+      expect(bounds.maxY).toBeGreaterThan(bounds.minY)
+      expect(Math.abs(bounds.inkCenterX - bounds.cx)).toBeLessThan(size * 0.04)
+      expect(Math.abs(bounds.inkCenterY - bounds.cy)).toBeLessThan(size * 0.015)
+      expect(bounds.minX).toBeGreaterThan(size * 0.2)
+      expect(bounds.maxX).toBeLessThan(size * 0.8)
     }
   })
 })
